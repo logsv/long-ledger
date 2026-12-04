@@ -61,14 +61,23 @@ Never ask for credentials in chat.
    !`python3 tools/isa.py fivepaisa status 2>&1 || true`
 
    If that output is missing or stale, run `python3 tools/isa.py fivepaisa status` again.
-   - If it reports an error about missing settings, tell the user which `.env` values to fill: `FIVEPAISA_USER_KEY`, `FIVEPAISA_USER_ID`, `FIVEPAISA_CLIENT_CODE`. They come from the Xstream dashboard.
-   - If the encryption key is missing, show the user this command to run **themselves** in a terminal. Never ask for the key in chat:
-     `security add-generic-password -s india-stock-analyzer -a fivepaisa_encryption_key -w`
+   - If it reports missing settings or a missing encryption key, 5paisa is not set up yet. Run `python3 tools/isa.py setup-status` to see what is missing, then offer to set it up:
+     - In the Claude desktop app, open `python3 tools/isa.py fivepaisa setup` in the user's terminal with the terminal tool.
+     - Anywhere else, give them that command to run in their own terminal.
+     - It asks for the three Xstream IDs (written to `.env`) and the encryption key (hidden prompt, stored in the Keychain).
+     - **Never ask for the key or the IDs in chat**, and never read `.env`.
+     - When they say it is done, run `fivepaisa status` again. If they skip it, sync the other brokers and say 5paisa was skipped.
 2. If `logged_in` is false, run `python3 tools/isa.py fivepaisa login`.
    - It opens 5paisa's own login page. The user enters their PIN and TOTP there. The command waits up to 5 minutes for the redirect.
    - If the user's registered redirect URL is not on 127.0.0.1, use `fivepaisa login --no-browser` instead. The user then runs `python3 tools/isa.py fivepaisa token` in their own terminal and pastes the RequestToken there.
 3. Run `python3 tools/isa.py fivepaisa sync`. It stores holdings, today's delivery trades and daily prices for held stocks.
    - Like Kite, 5paisa returns **today's trades only**. Older 5paisa trades come from a tradebook CSV through `/import`.
+
+## Step 3b: TradingView prices for stocks still without today's price (optional)
+Watchlist stocks that no broker covers can be left without a price.
+1. If `python3 tools/isa.py setup-status` shows `ready.apify`, run `python3 tools/isa.py tradingview` after the brokers. It stores today's bar only for stocks with no price today, only after 15:35 IST on a weekday, and it skips a bar identical to the last stored day.
+2. Before the close it stores no prices and says so. Report `prices_stored`.
+3. Its cross-check results are a by-product; report any `mismatch` in one line.
 
 ## Step 4: Report
 - Show per broker: holdings stored, trades stored, symbols with prices refreshed, and any `skipped` rows with their reasons.

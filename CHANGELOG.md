@@ -5,6 +5,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **TradingView cross-check and prices** (`src/isa/importers/tradingview.py`, `isa.py tradingview`, `isa.py cross-check`):
+  - TradingView's latest annual revenue and PAT, through the Apify actor `scrapix/tradingview-screener`, are compared with stored facts. The fiscal year is anchored on revenue and never guessed.
+  - Results go to the new `external_check` table (schema v7) and appear in `/analyze`, `/research` Step 4b and `/sync` Step 3b. They are never facts or labels.
+  - It also stores after-close daily prices for stocks with no price today.
+  - All Apify calls now go through `apify_client.py`, and the guard checks its two allowed actors.
+- **Setup through the terminal** (`isa.py setup-status`, `isa.py fivepaisa setup`):
+  - `/research`, `/analyze`, `/sync` and `/daily` check what's configured first. When the Apify token or 5paisa setup is missing, Claude opens the setup command in your terminal, and you type secrets at hidden prompts, never in chat.
+  - `fivepaisa setup` writes the three Xstream IDs to `.env` and the encryption key to the Keychain.
 - **Third-party fundamentals through Apify** (`src/isa/importers/apify_fundamentals.py`):
   - `isa.py apify-fundamentals` reads Moneycontrol and Screener.in through one Apify actor, `fascinating_lentil/india-stock-fundamentals-scraper`. It stores annual revenue, PAT and EPS, and promoter, FII and DII holdings, as pending `third_party` facts.
   - `isa.py apify-token` keeps the Apify token in the Keychain.

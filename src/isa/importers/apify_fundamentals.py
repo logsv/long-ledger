@@ -22,8 +22,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-import urllib.error
-import urllib.parse
 import urllib.request
 from calendar import monthrange
 from datetime import date, datetime
@@ -31,12 +29,12 @@ from pathlib import Path
 from typing import Callable
 
 from ..storage.db import normalize_symbol
+from . import apify_client
+from .apify_client import API_HOST, APIFY_TOKEN_ITEM, ApifyError  # noqa: F401 (re-exported)
 from .facts import import_facts
 
 ACTOR = "fascinating_lentil/india-stock-fundamentals-scraper"
-API_HOST = "api.apify.com"
-RUN_URL = f"https://{API_HOST}/v2/acts/{ACTOR.replace('/', '~')}/run-sync-get-dataset-items"
-APIFY_TOKEN_ITEM = "apify_api_token"
+RUN_URL = apify_client.run_url(ACTOR)
 SOURCE = "apify-screener"
 START_FEE_USD = 0.00005  # Apify's per-run start event for this actor
 
@@ -44,10 +42,6 @@ _MONTHS = {m: i for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
 _FLAG = re.compile(r"^[A-Za-z0-9_.:\-]{1,80}$")
 _SCREENER_URL = re.compile(r"^https://www\.screener\.in/company/[A-Za-z0-9&._\-]+/[a-z]*/?$")
-
-
-class ApifyError(RuntimeError):
-    pass
 
 
 def estimate_usd(n_symbols: int, settings: dict) -> float:
@@ -72,38 +66,13 @@ def build_input(symbols: list[str], settings: dict, financials: bool = True, sha
 def run_actor(actor_input: dict, token: str, settings: dict,
               opener: Callable = urllib.request.urlopen) -> list[dict]:
     """Run the actor synchronously and return its dataset items."""
-    query = urllib.parse.urlencode({
-        "timeout": int(settings["timeout_secs"]),
-        "maxTotalChargeUsd": float(settings["max_charge_usd_per_run"]),
-        "format": "json",
-        "clean": "true",
-    })
-    req = urllib.request.Request(
-        f"{RUN_URL}?{query}", data=json.dumps(actor_input).encode("utf-8"), method="POST",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    try:
-        with opener(req, timeout=int(settings["timeout_secs"]) + 30) as resp:  # noqa: S310 (fixed https host)
-            body = resp.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        if exc.code == 401:
-            raise ApifyError("Apify rejected the token (401); store a new one with: isa.py apify-token set") from exc
-        if exc.code == 402:
-            raise ApifyError("Apify says the account has no usage left (402)") from exc
-        raise ApifyError(f"Apify HTTP {exc.code}") from exc
-    except urllib.error.URLError as exc:
-        raise ApifyError(f"could not reach Apify: {exc.reason}") from exc
-    try:
-        items = json.loads(body)
-    except json.JSONDecodeError as exc:
-        raise ApifyError("Apify returned something that is not JSON") from exc
-    if not isinstance(items, list):
-        raise ApifyError("Apify returned an unexpected shape (expected a list of items)")
-    return [i for i in items if isinstance(i, dict)]
+    return apify_client.run_sync(ACTOR, actor_input, token, int(settings["timeout_secs"]),
+                                 float(settings["max_charge_usd_per_run"]), opener=opener)
 
 
-def save_raw(items: list[dict], folder: Path, when: datetime) -> Path:
+def save_raw(items: list[dict], folder: Path, when: datetime, prefix: str = "fundamentals") -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"fundamentals-{when.strftime('%Y%m%d-%H%M%S')}.json"
+    path = folder / f"{prefix}-{when.strftime('%Y%m%d-%H%M%S')}.json"
     path.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 

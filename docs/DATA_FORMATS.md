@@ -115,6 +115,30 @@ Run `python3 tools/isa.py metrics` for the full catalogue:
 | Governance | `rpt_pct_revenue`, `auditor_qualified`, `auditor_resigned` |
 | Shareholding (quarterly) | `promoter_pct`, `promoter_pledge_pct`, `fii_pct`, `dii_pct`, `mf_pct` |
 
+## Setup: `setup-status`, `apify-token set`, `fivepaisa setup`
+
+- **`setup-status`** reports, as booleans only, whether the Apify token is in the Keychain and whether 5paisa's three settings, encryption key and session are in place. `run_in_your_terminal` lists the commands still needed.
+- **`apify-token set`** stores the Apify token in the Keychain from a hidden prompt. It's used by `apify-fundamentals` and `tradingview`.
+- **`fivepaisa setup`** must be run in your own terminal; it refuses to run otherwise.
+  - It asks for `FIVEPAISA_USER_KEY`, `FIVEPAISA_USER_ID` and `FIVEPAISA_CLIENT_CODE` (non-secret, written to `.env`, keeping every other line) and the encryption key (hidden, stored in the Keychain).
+  - Press Enter to keep a value that's already set.
+  - Nothing is printed back, and nothing is written if a required value is missing.
+
+## TradingView cross-check and prices: `tradingview [SYMBOLS] [--top N] [--dry-run] [--no-prices]`, `cross-check [SYMBOL]`
+
+Reads TradingView's public screener through the Apify actor `scrapix/tradingview-screener`. It uses the same Keychain token as `apify-fundamentals`; each run is capped by `[tradingview] max_charge_usd_per_run`, and the actor is free today. The raw reply is saved to `data/imports/tradingview/`.
+
+- **Cross-check**, stored in the `external_check` table and shown by `analyze` under `external_checks`, never as facts:
+  - TradingView's `total_revenue_fy` and `net_income_fy` (rupees → crore) are compared with stored `revenue` and `pat`.
+  - Its "fy" has no date, so the fiscal year is anchored on **revenue**: the stored year whose revenue matches within `tolerance_pct`.
+  - Status per metric:
+    - `match` or `mismatch` (with `period_end` and `diff_pct`)
+    - `period_unclear`: revenue matches none of the two latest stored years
+    - `no_stored_value`
+  - A re-run replaces the previous result.
+- **Prices:** today's bar is stored, with source `tradingview`, only for stocks with no price today. It happens only on a weekday after `prices_after_ist` (15:35), and a bar identical to the last stored day (a holiday) is skipped. `--no-prices` turns this off.
+- TradingView's RSI, moving averages, ratings and valuation are not used: labels come only from the engine.
+
 ## Third-party fundamentals: `apify-fundamentals [SYMBOLS] [--top N] [--dry-run]`
 
 Reads Moneycontrol and Screener.in through the Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. This is the only allowed route to those two sites (CLAUDE.md rule 4).
