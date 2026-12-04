@@ -68,8 +68,16 @@ def _is_denied(site: str | None, denied: set[str]) -> bool:
     return bool(site) and any(site == d or site.endswith("." + d) for d in denied)
 
 
-def verify_targets(conn: sqlite3.Connection, symbol: str | None = None) -> list[dict]:
-    """Pending facts for the verifier, WITHOUT their values."""
+def verify_targets(conn: sqlite3.Connection, symbol: str | None = None,
+                   denied: set[str] | None = None) -> list[dict]:
+    """Pending facts for the verifier, WITHOUT their values.
+
+    Facts whose first reading came from a denied site (the Apify route to
+    Screener.in, CLAUDE.md rule 4) are left out: apply_verifications would
+    refuse them as denied_source whatever the verifier found, so they are
+    confirmed by the user by id instead.
+    """
+    denied = denied_sites() if denied is None else denied
     q = ("SELECT f.id, f.symbol, f.metric, f.period_end, f.source, f.source_ref, f.origin, s.name, s.isin"
          " FROM fundamental_fact f LEFT JOIN security s ON s.symbol = f.symbol"
          " WHERE f.confirmed = 0")
@@ -79,6 +87,8 @@ def verify_targets(conn: sqlite3.Connection, symbol: str | None = None) -> list[
         args = (normalize_symbol(symbol),)
     out = []
     for r in conn.execute(q + " ORDER BY f.symbol, f.metric, f.period_end", args):
+        if _is_denied(site_of(r["source_ref"]), denied):
+            continue
         tried = [x[0] for x in conn.execute(
             "SELECT DISTINCT site FROM fact_verification WHERE fact_id = ? AND site IS NOT NULL", (r["id"],))]
         out.append({"fact_id": r["id"], "symbol": r["symbol"], "name": r["name"], "isin": r["isin"],

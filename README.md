@@ -30,7 +30,7 @@ The brokers do **not** provide company financials, valuation, shareholding, pled
 
 Until a company has confirmed data it is in **monitoring mode**: market conditions, allocation, risk flags and tax timing, with no BUY/SELL label.
 
-Research never fetches nseindia.com, bseindia.com, screener.in, tijorifinance.com, trendlyne.com, moneycontrol.com or tickertape.in. Their terms forbid automated collection, or they are second-hand aggregators. These domains are denied in `.claude/settings.json`, and the safety guard checks it.
+Research never fetches nseindia.com, bseindia.com, screener.in, tijorifinance.com, trendlyne.com, moneycontrol.com or tickertape.in. Their terms forbid automated collection, or they are second-hand aggregators. These domains are denied in `.claude/settings.json`, and the safety guard checks it. The one exception is `isa.py apify-fundamentals`, which reads Moneycontrol and Screener.in through a single Apify actor and stores the numbers as third-party facts awaiting your confirmation (see `docs/DATA_FORMATS.md`).
 
 ## What you get
 

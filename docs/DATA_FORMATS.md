@@ -115,6 +115,27 @@ Run `python3 tools/isa.py metrics` for the full catalogue:
 | Governance | `rpt_pct_revenue`, `auditor_qualified`, `auditor_resigned` |
 | Shareholding (quarterly) | `promoter_pct`, `promoter_pledge_pct`, `fii_pct`, `dii_pct`, `mf_pct` |
 
+## Third-party fundamentals: `apify-fundamentals [SYMBOLS] [--top N] [--dry-run]`
+
+Reads Moneycontrol and Screener.in through the Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. This is the only allowed route to those two sites (CLAUDE.md rule 4).
+
+- **Setup:** `python3 tools/isa.py apify-token set` stores the token in the macOS Keychain. It reads from a hidden prompt, or from stdin when piped.
+- **Symbols:** without arguments, equity holdings by weight, then the watchlist. `--top N` keeps the first N.
+- **Cost:** about $0.002 per stock (`price_per_stock_usd`). A run whose estimate exceeds `max_charge_usd_per_run` is refused before any call, and Apify enforces the same cap. `--dry-run` shows the symbols and the estimate and calls nothing.
+- **Raw reply:** saved to `data/imports/apify/fundamentals-<timestamp>.json` for audit.
+
+| Actor field | Fact | `period_end` |
+|---|---|---|
+| `annualResults[].revenueCrore` / `netProfitCrore` / `eps` | `revenue` / `pat` / `eps` | Each fiscal year end (`Mar 2026` → `2026-03-31`) |
+| `promoterHoldingPercent` / `fiiHoldingPercent` / `diiHoldingPercent` | `promoter_pct` / `fii_pct` / `dii_pct` | The latest quarter in the actor's quarterly results (skipped when there are none) |
+
+- `published_at` is the scrape date, never earlier than the real publication, so point-in-time holds.
+- `source` is `apify-screener`, `origin` is `third_party`, and `source_ref` names the Screener page and scrape date. These figures come from Screener's consolidated view. Moneycontrol is used only for the agreement check.
+- Facts stay **pending** until confirmed by id (`pending-facts`, then `confirm-facts ID ...`). `confirm-facts --source apify-screener` refuses them. Their source is a denied site, so `verify-facts` never confirms them and `verify-targets` leaves them out.
+- **Re-running:** an unchanged number keeps its confirmation, and a changed number goes back to pending.
+- Price, P/E, market cap and the other snapshot values are kept only in the raw file. The engine computes those itself.
+- Each stock's Moneycontrol and Screener agreement score and flags are returned under `comparison`.
+
 ## Thesis conditions: `thesis add SYMBOL METRIC OP THRESHOLD [--note TEXT]`
 
 - `METRIC` is any evidence key the engine shows (`revenue_cagr_3y`, `roce`, `debt_to_equity`, `promoter_pledge_pct`, …) or a raw fact metric.
