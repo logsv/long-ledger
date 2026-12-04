@@ -46,3 +46,14 @@ volume_spike = 2.0          # flag if 20-day volume is 2x the 100-day average
 # `check-facts` (units, EPS = PAT/shares, ebit <= ebitda, % ranges, revenue jumps)
 # are confirmed automatically. Set false to confirm every document yourself.
 auto_confirm_checked = true
+
+[apify_fundamentals]
+# Third-party fundamentals from Moneycontrol and Screener.in through one Apify
+# actor (fascinating_lentil/india-stock-fundamentals-scraper; CLAUDE.md rule 4
+# exception). Its facts are third-party: never auto-confirmed, confirm by id.
+max_charge_usd_per_run = 0.25      # hard cap Apify enforces on each run
+price_per_stock_usd = 0.002        # actor's free-tier price per stock, for the estimate
+comparison_tolerance_percent = 2   # Moneycontrol vs Screener difference counted as agreeing
+require_both_sources = true        # keep a stock only when both sources answered
+max_concurrency = 2                # stocks fetched at once (keep low to avoid rate limits)
+timeout_secs = 280                 # Apify's synchronous run limit is 300 s

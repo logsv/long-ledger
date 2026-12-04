@@ -5,6 +5,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Third-party fundamentals through Apify** (`src/isa/importers/apify_fundamentals.py`):
+  - `isa.py apify-fundamentals` reads Moneycontrol and Screener.in through one Apify actor, `fascinating_lentil/india-stock-fundamentals-scraper`. It stores annual revenue, PAT and EPS, and promoter, FII and DII holdings, as pending `third_party` facts.
+  - `isa.py apify-token` keeps the Apify token in the Keychain.
+  - CLAUDE.md rule 4 now has this one exception; WebFetch to those sites stays denied.
+  - Safeguards: a per-run dollar cap and `--dry-run`, a guard that allows only this actor, and the raw reply saved to `data/imports/apify/`.
 - `/research` picks what to research: with no arguments it shows counts per bucket and asks. The buckets are **new** (never researched), **incomplete** (last run failed or partial, partial data, pending facts) and **stale** (a newer annual report or shareholding quarter is due). `--top N` and `--range A-B` (weight ranks) limit the run.
 - `research-targets --summary`, `--only`, `--range`, `--older-than`, `--as-of`; each target carries `rank`, `buckets` and `reasons`.
 - `research-log` records each research outcome (ok, partial, failed) with a note, so failures can be retried. Schema v4 adds the `research_run` table.

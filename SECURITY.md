@@ -47,6 +47,7 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 - `/research` reads **companies' own websites first**. If a site lacks data or blocks access, it may use press-release wires, business news, credit-rating rationales and web search, then model knowledge as a last resort.
 - Every fact records its origin (`official`, `third_party`, `model`). Only official documents are confirmed automatically; third-party and model facts wait for your confirmation.
 - Exchange, aggregator and broker sites are denied in `.claude/settings.json`: nseindia, bseindia, screener, tijori, trendlyne, moneycontrol and tickertape. `security_guards.py` checks these denials.
+- One exception, chosen by the user: `isa.py apify-fundamentals` reads Moneycontrol and Screener.in through the single Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. `security_guards.py` checks that no other actor and no other Apify call exists. Its facts are third-party and wait for confirmation. The Apify token is a Keychain item (`isa.py apify-token set`), and each run is capped in dollars (`[apify_fundamentals] max_charge_usd_per_run`). The symbols you research go to Apify.
 - The `company-researcher` subagent is read-only (WebSearch, WebFetch, Read).
 - Searches carry company names only, never quantities, values or account data.
 - Extracted numbers carry their source URL and page.

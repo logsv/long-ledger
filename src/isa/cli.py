@@ -540,6 +540,93 @@ def cmd_fivepaisa(conn, cfg, args):
         return {"error": str(exc), "session_expired": isinstance(exc, fp.SessionExpired)}
 
 
+def _keychain():
+    from .brokers.keychain import SERVICE, Keychain
+    return Keychain(os.environ.get("KEYCHAIN_SERVICE") or SERVICE)
+
+
+def _apify_settings(cfg) -> dict:
+    settings = cfg.thresholds.get("apify_fundamentals")
+    if not settings:
+        raise ValueError("config/thresholds.toml has no [apify_fundamentals] section")
+    return settings
+
+
+def _universe(conn, cfg) -> list[str]:
+    """Equity holdings by weight, then the watchlist (the same order /research uses)."""
+    from .portfolio import portfolio_view
+    from .tax import build_lots
+    view = portfolio_view(conn, build_lots(conn, cfg.tax), cfg.thresholds)
+    held = [h["symbol"] for h in sorted((h for h in view["holdings"] if not h["is_etf"]),
+                                        key=lambda h: -(h.get("weight") or 0))]
+    watch = [r[0] for r in conn.execute("SELECT symbol FROM watchlist ORDER BY symbol")]
+    return held + [s for s in watch if s not in held]
+
+
+def cmd_apify_fundamentals(conn, cfg, args, store=None, opener=None, today=None):
+    """Third-party fundamentals (Moneycontrol + Screener.in via one Apify actor), stored pending.
+
+    The narrow exception to CLAUDE.md rule 4. Nothing here is auto-confirmed.
+    """
+    from datetime import datetime
+    from .importers import apify_fundamentals as af
+    settings = _apify_settings(cfg)
+    symbols = list(dict.fromkeys(normalize_symbol(s) for s in args.symbols)) or _universe(conn, cfg)
+    if args.top:
+        symbols = symbols[: args.top]
+    if not symbols:
+        raise ValueError("no symbols: name some, or import holdings / add a watchlist first")
+    est, cap = af.estimate_usd(len(symbols), settings), float(settings["max_charge_usd_per_run"])
+    plan = {"actor": af.ACTOR, "symbols": symbols, "count": len(symbols), "estimated_usd": est, "cap_usd": cap}
+    if est > cap:
+        return {"error": f"estimated ${est} is above the per-run cap ${cap}: use --top, or raise "
+                         "max_charge_usd_per_run in config/thresholds.toml", **plan}
+    if args.dry_run:
+        return {"dry_run": True, **plan}
+    token = (store or _keychain()).get(af.APIFY_TOKEN_ITEM)
+    if not token:
+        return {"error": "no Apify token in the Keychain; store it with: python3 tools/isa.py apify-token set", **plan}
+    actor_input = af.build_input(symbols, settings, financials=not args.no_financials,
+                                 shareholding=not args.no_shareholding)
+    try:
+        items = af.run_actor(actor_input, token, settings, **({"opener": opener} if opener else {}))
+    except af.ApifyError as exc:
+        return {"error": str(exc), **plan}
+    raw = af.save_raw(items, db_path().parent / "imports" / "apify", datetime.now())
+    found, skipped, comparison = af.to_facts(items, symbols, today or date.today())
+    res = af.store(conn, found, file_name=raw.name)
+    audit.append(conn, "import", {"kind": "apify_fundamentals", "file": raw.name, "symbols": len(symbols),
+                                  "items": len(items), "stored": res["stored"], "unchanged": res["unchanged"]})
+    conn.commit()
+    return {**plan, "items": len(items), "raw_file": raw.name, "stored_pending": res["stored"],
+            "unchanged": res["unchanged"], "skipped": skipped + res["skipped"],
+            "no_data_for": sorted(set(symbols) - {c["symbol"] for c in comparison}), "comparison": comparison,
+            "next": "third-party facts: review with `isa.py pending-facts`, confirm by id with `isa.py confirm-facts ID ...`"}
+
+
+def cmd_apify_token(conn, cfg, args, store=None):
+    """Keep the Apify API token in the macOS Keychain. It is never printed or written to disk."""
+    from .brokers.keychain import KeychainError
+    from .importers.apify_fundamentals import APIFY_TOKEN_ITEM
+    try:
+        store = store or _keychain()
+        if args.action == "status":
+            return {"token_in_keychain": bool(store.get(APIFY_TOKEN_ITEM))}
+        if args.action == "delete":
+            return {"deleted": store.delete(APIFY_TOKEN_ITEM)}
+        if sys.stdin.isatty():
+            import getpass
+            token = getpass.getpass("Apify API token (input hidden): ").strip()
+        else:
+            token = sys.stdin.readline().strip()
+        if not token:
+            raise ValueError("no token given")
+        store.set(APIFY_TOKEN_ITEM, token)
+        return {"stored": True, "keychain_item": APIFY_TOKEN_ITEM}
+    except KeychainError as exc:
+        return {"error": str(exc)}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="isa", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -651,6 +738,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-browser", action="store_true", help="print the login URL instead of opening it")
     s.add_argument("--timeout", type=int, default=300, help="seconds to wait for the login redirect")
     s.add_argument("--no-prices", action="store_true", help="skip daily price download")
+    s = sub.add_parser("apify-fundamentals",
+                       help="third-party fundamentals (Moneycontrol + Screener.in via one Apify actor), stored pending")
+    s.add_argument("symbols", nargs="*", help="NSE symbols or BSE codes (default: equity holdings by weight, then watchlist)")
+    s.add_argument("--top", type=int, default=0, help="only the first N symbols")
+    s.add_argument("--dry-run", action="store_true", help="show the symbols and estimated cost; call nothing")
+    s.add_argument("--no-financials", action="store_true", help="skip annual results (revenue, PAT, EPS)")
+    s.add_argument("--no-shareholding", action="store_true", help="skip promoter/FII/DII holdings")
+    s = sub.add_parser("apify-token", help="Apify API token in the macOS Keychain: set (hidden prompt or stdin), status, delete")
+    s.add_argument("action", choices=("set", "status", "delete"))
     s = sub.add_parser("audit")
     s.add_argument("action", choices=("tail", "verify"))
     s.add_argument("-n", type=int, default=20)

@@ -102,9 +102,26 @@ def check_fivepaisa_allowlist(errors: list[str]) -> None:
         errors.append(f"5paisa client: endpoint not on the read-only list: {path}")
 
 
+APIFY_ACTOR = "fascinating_lentil/india-stock-fundamentals-scraper"
+
+
+def check_apify_allowlist(errors: list[str]) -> None:
+    """The CLAUDE.md rule 4 exception covers exactly one Apify actor on Apify's own API host."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from isa.importers import apify_fundamentals as af
+    if af.ACTOR != APIFY_ACTOR:
+        errors.append(f"apify_fundamentals: actor {af.ACTOR!r} is not the one rule 4 allows ({APIFY_ACTOR})")
+    if af.API_HOST != "api.apify.com" or not af.RUN_URL.startswith("https://api.apify.com/v2/acts/"):
+        errors.append(f"apify_fundamentals: run URL must be on https://api.apify.com, got {af.RUN_URL}")
+    for f in (ROOT / "src").rglob("*.py"):
+        if f.name != "apify_fundamentals.py" and "api.apify.com" in f.read_text(encoding="utf-8"):
+            errors.append(f"{f.relative_to(ROOT)}: Apify calls belong only in importers/apify_fundamentals.py")
+
+
 def main() -> int:
     errors: list[str] = []
-    for check in (check_settings, check_mcp, check_gitignore, check_no_order_code, check_fivepaisa_allowlist):
+    for check in (check_settings, check_mcp, check_gitignore, check_no_order_code, check_fivepaisa_allowlist,
+                  check_apify_allowlist):
         try:
             check(errors)
         except (OSError, json.JSONDecodeError) as exc:
