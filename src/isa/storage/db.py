@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Incremental migrations applied after the v1 SCHEMA, keyed by target version.
 MIGRATIONS: dict[int, list[str]] = {
@@ -67,6 +67,21 @@ MIGRATIONS: dict[int, list[str]] = {
             note         TEXT
         )""",
         "CREATE INDEX IF NOT EXISTS research_run_symbol ON research_run(symbol, run_at)",
+    ],
+    7: [  # a stored fact compared with an outside source (TradingView); display only, never a fact
+        """CREATE TABLE IF NOT EXISTS external_check (
+            id          INTEGER PRIMARY KEY,
+            symbol      TEXT NOT NULL,
+            metric      TEXT NOT NULL,
+            source      TEXT NOT NULL,
+            period_end  TEXT,               -- stored fiscal year it was closest to (null: nothing stored)
+            stored      REAL,
+            external    REAL NOT NULL,
+            diff_pct    REAL,
+            status      TEXT NOT NULL CHECK (status IN ('match', 'mismatch', 'period_unclear', 'no_stored_value')),
+            checked_at  TEXT NOT NULL,
+            UNIQUE (symbol, metric, source)
+        )""",
     ],
 }
 

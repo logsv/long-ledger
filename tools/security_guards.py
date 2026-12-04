@@ -106,20 +106,30 @@ def check_fivepaisa_allowlist(errors: list[str]) -> None:
         errors.append(f"5paisa client: endpoint not on the read-only list: {path}")
 
 
-APIFY_ACTOR = "fascinating_lentil/india-stock-fundamentals-scraper"
+APIFY_ACTOR = "fascinating_lentil/india-stock-fundamentals-scraper"   # Moneycontrol + Screener (rule 4 exception)
+TRADINGVIEW_ACTOR = "scrapix/tradingview-screener"                  # cross-check + after-close prices
+APIFY_ACTORS = {APIFY_ACTOR, TRADINGVIEW_ACTOR}
 
 
 def check_apify_allowlist(errors: list[str]) -> None:
-    """The CLAUDE.md rule 4 exception covers exactly one Apify actor on Apify's own API host."""
+    """Apify is reached only through importers/apify_client.py, on Apify's own host, for two named actors."""
     sys.path.insert(0, str(ROOT / "src"))
-    from isa.importers import apify_fundamentals as af
+    from isa.importers import apify_client, apify_fundamentals as af, tradingview as tv
+    if set(apify_client.ALLOWED_ACTORS) != APIFY_ACTORS:
+        extra = sorted(set(apify_client.ALLOWED_ACTORS) - APIFY_ACTORS)
+        errors.append(f"apify_client: allowed actors differ from the reviewed list (extra: {extra})")
     if af.ACTOR != APIFY_ACTOR:
         errors.append(f"apify_fundamentals: actor {af.ACTOR!r} is not the one rule 4 allows ({APIFY_ACTOR})")
-    if af.API_HOST != "api.apify.com" or not af.RUN_URL.startswith("https://api.apify.com/v2/acts/"):
-        errors.append(f"apify_fundamentals: run URL must be on https://api.apify.com, got {af.RUN_URL}")
+    if tv.ACTOR != TRADINGVIEW_ACTOR:
+        errors.append(f"tradingview: actor {tv.ACTOR!r} is not the reviewed one ({TRADINGVIEW_ACTOR})")
+    if apify_client.API_HOST != "api.apify.com":
+        errors.append(f"apify_client: host must be api.apify.com, got {apify_client.API_HOST}")
+    for url in (af.RUN_URL, tv.RUN_URL):
+        if not url.startswith("https://api.apify.com/v2/acts/"):
+            errors.append(f"Apify run URL must be on https://api.apify.com, got {url}")
     for f in (ROOT / "src").rglob("*.py"):
-        if f.name != "apify_fundamentals.py" and "api.apify.com" in f.read_text(encoding="utf-8"):
-            errors.append(f"{f.relative_to(ROOT)}: Apify calls belong only in importers/apify_fundamentals.py")
+        if f.name != "apify_client.py" and "api.apify.com" in f.read_text(encoding="utf-8"):
+            errors.append(f"{f.relative_to(ROOT)}: Apify calls belong only in importers/apify_client.py")
 
 
 # Skills that write data, call brokers, fetch the web or start servers: user-typed only.

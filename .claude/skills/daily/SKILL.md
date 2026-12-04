@@ -20,6 +20,10 @@ Broker sessions expire every day (a regulatory requirement), so check all three 
 - **Kite:** `mcp__kite__session` with `mode: "status"`.
 - **INDmoney:** call its holdings tool once; a session error means it is signed out.
 - **5paisa:** `python3 tools/isa.py fivepaisa status`; look at `logged_in`.
+- **Setup:** `python3 tools/isa.py setup-status`. Every command under `run_in_your_terminal` (`fivepaisa setup`, `apify-token set`) prompts for secrets itself.
+  - In the Claude desktop app, open them in the user's terminal with the terminal tool.
+  - Otherwise, list them for the user to run.
+  - Never ask for a key, ID or token in chat. Apify is optional: without it, `/daily` simply skips the TradingView prices from `/sync` Step 3b.
 
 If any is signed out, tell the user in one list what to do, and wait:
 - Kite and INDmoney: run `/mcp` and sign in on the broker's own page.
@@ -28,7 +32,7 @@ If any is signed out, tell the user in one list what to do, and wait:
 If the user wants to go ahead without one broker, skip it and say so in the summary. Never ask for credentials in chat.
 
 ## Step 2: Sync
-Follow `/sync` (`.claude/skills/sync/SKILL.md`) Steps 1 to 3 for each signed-in broker: holdings, today's trades, prices, indices and India VIX, INDmoney classification, 5paisa sync. Keep its rules: read tools only, and Kite's `orders` tool only with `mode: "all_trades"`.
+Follow `/sync` (`.claude/skills/sync/SKILL.md`) Steps 1 to 3 for each signed-in broker: holdings, today's trades, prices, indices and India VIX, INDmoney classification, 5paisa sync. Then follow its Step 3b (TradingView prices for stocks still without today's price) if Apify is set up. Keep its rules: read tools only, and Kite's `orders` tool only with `mode: "all_trades"`.
 
 Don't print the per-broker sync report in full; keep the counts for Step 4.
 

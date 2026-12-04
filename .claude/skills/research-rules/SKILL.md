@@ -41,6 +41,12 @@ Moneycontrol and Screener.in may be read only by `python3 tools/isa.py apify-fun
 - **The token:** it lives in the Keychain. If `isa.py apify-token status` says it is missing, the user runs `isa.py apify-token set` in their own terminal. Never ask for the token in chat.
 - **Confirmation:** its facts are `third_party`, and their source is a denied site. So `verify-facts` can never confirm them, and `verify-targets` leaves them out. Show them with `pending-facts` and let the user confirm by id. Never confirm them for the user.
 
+### TradingView screener, a cross-check only
+`python3 tools/isa.py tradingview [SYMBOLS]` reads TradingView's public screener through the Apify actor `scrapix/tradingview-screener`. It's on the guard's list in `tools/security_guards.py`, and it uses the same Keychain token. tradingview.com is not on the deny list, but this command is the only route to it; the agents don't fetch it.
+- **Facts:** none. It compares TradingView's latest annual revenue and PAT with stored facts in `external_check`. The fiscal year is anchored on revenue, and a period is never guessed.
+- **Prices:** it stores today's bar only for stocks with no price today, only after 15:35 IST on a weekday.
+- **Never** use its RSI, moving averages, ratings or valuation as evidence: labels come only from the engine (CLAUDE.md rule 2).
+
 ## Reading numbers
 - Match the company by name, ISIN or CIN, and match the exact period (`period_end`).
 - Use **consolidated** figures. Use standalone only if no consolidated figures exist, and say so.

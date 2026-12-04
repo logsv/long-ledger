@@ -335,6 +335,8 @@ def cmd_analyze(conn, cfg, args):
     run = service.run(conn, cfg, _as_of(args), symbols=[sym], record=not args.no_record)
     sig = run["signals"][0]
     sig["tax_lots"] = [l for l in run["tax"]["lots"] if l["symbol"] == sym]
+    from .importers.tradingview import latest_checks
+    sig["external_checks"] = latest_checks(conn, sym)  # display only: never feeds the label
     return sig
 
 
@@ -519,10 +521,55 @@ def _fivepaisa_client():
     return FivePaisaClient(Settings.from_env(), Keychain(os.environ.get("KEYCHAIN_SERVICE") or SERVICE))
 
 
-def cmd_fivepaisa(conn, cfg, args):
+FIVEPAISA_SETTINGS = ("FIVEPAISA_USER_KEY", "FIVEPAISA_USER_ID", "FIVEPAISA_CLIENT_CODE")
+
+
+def _terminal_ask(prompt: str, secret: bool) -> str:
+    if secret:
+        import getpass
+        return getpass.getpass(prompt).strip()
+    return input(prompt).strip()
+
+
+def _fivepaisa_setup(store, ask=None, env_path: Path | None = None) -> dict:
+    """Interactive 5paisa setup in the user's own terminal.
+
+    The three Xstream IDs are non-secret settings and go to .env; the encryption
+    key is a secret and goes to the Keychain from a hidden prompt. Nothing is
+    printed back. Values already set are kept when the user presses Enter.
+    """
+    from .brokers import fivepaisa as fp
+    from .config import set_env_values
+    if ask is None:
+        if not sys.stdin.isatty():
+            return {"error": "run this in your own terminal: python3 tools/isa.py fivepaisa setup "
+                             "(it asks for the Xstream IDs and the encryption key at a prompt)"}
+        ask = _terminal_ask
+    values = {}
+    for key in FIVEPAISA_SETTINGS:
+        have = bool(os.environ.get(key))
+        answer = ask(f"{key} from the 5paisa Xstream dashboard{' (Enter keeps the current value)' if have else ''}: ",
+                     False)
+        if not answer and not have:
+            return {"error": f"{key} is required; nothing was written"}
+        values[key] = answer
+    has_key = bool(store.get(fp.ENCRYPTION_KEY_ITEM))
+    secret = ask(f"5paisa encryption key, input hidden{' (Enter keeps the stored key)' if has_key else ''}: ", True)
+    if not secret and not has_key:
+        return {"error": "the encryption key is required; nothing was written"}
+    written = set_env_values(values, env_path)
+    if secret:
+        store.set(fp.ENCRYPTION_KEY_ITEM, secret)
+    return {"configured": True, "settings_written": written, "encryption_key_in_keychain": True,
+            "next": "python3 tools/isa.py fivepaisa login"}
+
+
+def cmd_fivepaisa(conn, cfg, args, store=None, ask=None):
     from .brokers import fivepaisa as fp
     from .brokers.keychain import KeychainError
     try:
+        if args.action == "setup":
+            return _fivepaisa_setup(store or _keychain(), ask)
         client = _fivepaisa_client()
         if args.action == "status":
             return {"configured": True, "encryption_key_in_keychain": bool(client.store.get(fp.ENCRYPTION_KEY_ITEM)),
@@ -617,6 +664,88 @@ def cmd_apify_fundamentals(conn, cfg, args, store=None, opener=None, today=None)
             "unchanged": res["unchanged"], "skipped": skipped + res["skipped"],
             "no_data_for": sorted(set(symbols) - {c["symbol"] for c in comparison}), "comparison": comparison,
             "next": "third-party facts: review with `isa.py pending-facts`, confirm by id with `isa.py confirm-facts ID ...`"}
+
+
+def cmd_setup_status(conn, cfg, args, store=None):
+    """What is configured for Apify and 5paisa, as booleans only. Never prints a value.
+
+    `run_in_your_terminal` lists the commands still needed. They prompt for
+    secrets themselves, so the user types them in a terminal, never in chat.
+    """
+    from .brokers import fivepaisa as fp
+    from .brokers.keychain import KeychainError
+    from .importers.apify_client import APIFY_TOKEN_ITEM
+    try:
+        store = store or _keychain()
+        apify = bool(store.get(APIFY_TOKEN_ITEM))
+        enc = bool(store.get(fp.ENCRYPTION_KEY_ITEM))
+    except KeychainError as exc:
+        return {"error": str(exc)}
+    settings = {k: bool(os.environ.get(k)) for k in FIVEPAISA_SETTINGS}
+    logged_in = None
+    if all(settings.values()) and enc:
+        logged_in = fp.FivePaisaClient(fp.Settings.from_env(), store).token_status().get("logged_in", False)
+    todo = []
+    if not apify:
+        todo.append("python3 tools/isa.py apify-token set")
+    if not (all(settings.values()) and enc):
+        todo.append("python3 tools/isa.py fivepaisa setup")
+    elif not logged_in:
+        todo.append("python3 tools/isa.py fivepaisa login")
+    return {
+        "apify": {"token_in_keychain": apify, "used_by": ["apify-fundamentals", "tradingview"]},
+        "fivepaisa": {"settings_present": settings, "encryption_key_in_keychain": enc, "logged_in": logged_in},
+        "ready": {"apify": apify, "fivepaisa": bool(logged_in)},
+        "run_in_your_terminal": todo,
+    }
+
+
+def cmd_tradingview(conn, cfg, args, store=None, opener=None, now=None):
+    """TradingView cross-check of stored revenue and PAT, plus after-close prices. Never a fact or a label."""
+    from datetime import datetime, time as _time
+    from .brokers.fivepaisa import IST
+    from .importers import apify_fundamentals as af
+    from .importers import tradingview as tv
+    settings = cfg.thresholds.get("tradingview")
+    if not settings:
+        raise ValueError("config/thresholds.toml has no [tradingview] section")
+    symbols = list(dict.fromkeys(normalize_symbol(s) for s in args.symbols)) or _universe(conn, cfg)
+    if args.top:
+        symbols = symbols[: args.top]
+    if not symbols:
+        raise ValueError("no symbols: name some, or import holdings / add a watchlist first")
+    plan = {"actor": tv.ACTOR, "symbols": symbols, "count": len(symbols),
+            "cap_usd": float(settings["max_charge_usd_per_run"])}
+    if args.dry_run:
+        return {"dry_run": True, **plan}
+    token = (store or _keychain()).get(tv.apify_client.APIFY_TOKEN_ITEM)
+    if not token:
+        return {"error": "no Apify token in the Keychain; store it with: python3 tools/isa.py apify-token set", **plan}
+    try:
+        items = tv.run_actor(tv.build_input(symbols), token, settings, **({"opener": opener} if opener else {}))
+    except tv.apify_client.ApifyError as exc:
+        return {"error": str(exc), **plan}
+    now_ist = (now or datetime.now(IST)).astimezone(IST)
+    raw = af.save_raw(items, db_path().parent / "imports" / "tradingview", now_ist, prefix="screener")
+    checks, skipped = tv.cross_check(conn, items, symbols, float(settings["tolerance_pct"]),
+                                     now_ist.isoformat(timespec="seconds"))
+    prices = {"stored": [], "skipped": [{"symbol": None, "reason": "--no-prices"}]} if args.no_prices else \
+        tv.fill_prices(conn, items, symbols, now_ist, _time.fromisoformat(settings["prices_after_ist"]))
+    audit.append(conn, "import", {"kind": "tradingview", "file": raw.name, "symbols": len(symbols),
+                                  "items": len(items), "checks": len(checks), "prices": len(prices["stored"])})
+    conn.commit()
+    return {**plan, "items": len(items), "raw_file": raw.name,
+            "mismatches": [c for c in checks if c["status"] == "mismatch"],
+            "matches": sum(c["status"] == "match" for c in checks),
+            "no_stored_value": sorted({c["symbol"] for c in checks if c["status"] == "no_stored_value"}),
+            "prices_stored": prices["stored"], "prices_skipped": prices["skipped"], "skipped": skipped,
+            "no_data_for": sorted(set(symbols) - {c["symbol"] for c in checks} - set(prices["stored"])),
+            "note": "cross-check only: TradingView figures are never stored as facts and never change a label"}
+
+
+def cmd_cross_check(conn, cfg, args):
+    from .importers import tradingview as tv
+    return {"checks": tv.latest_checks(conn, args.symbol)}
 
 
 def cmd_apify_token(conn, cfg, args, store=None):
@@ -752,8 +881,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("symbol")
     s.add_argument("action", choices=DECISIONS)
     s.add_argument("--note")
-    s = sub.add_parser("fivepaisa", help="5paisa read-only API: status, login, token, sync, logout")
-    s.add_argument("action", choices=("status", "login", "token", "sync", "logout"))
+    s = sub.add_parser("fivepaisa", help="5paisa read-only API: setup (in your terminal), status, login, token, sync, logout")
+    s.add_argument("action", choices=("setup", "status", "login", "token", "sync", "logout"))
     s.add_argument("--no-browser", action="store_true", help="print the login URL instead of opening it")
     s.add_argument("--timeout", type=int, default=300, help="seconds to wait for the login redirect")
     s.add_argument("--no-prices", action="store_true", help="skip daily price download")
@@ -766,6 +895,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-shareholding", action="store_true", help="skip promoter/FII/DII holdings")
     s = sub.add_parser("apify-token", help="Apify API token in the macOS Keychain: set (hidden prompt or stdin), status, delete")
     s.add_argument("action", choices=("set", "status", "delete"))
+    sub.add_parser("setup-status", help="what is configured for Apify and 5paisa (booleans only) and which setup commands remain")
+    s = sub.add_parser("tradingview",
+                       help="TradingView cross-check of stored revenue/PAT, plus after-close prices (never facts or labels)")
+    s.add_argument("symbols", nargs="*", help="NSE symbols or BSE codes (default: equity holdings by weight, then watchlist)")
+    s.add_argument("--top", type=int, default=0, help="only the first N symbols")
+    s.add_argument("--dry-run", action="store_true", help="show the symbols; call nothing")
+    s.add_argument("--no-prices", action="store_true", help="cross-check only; store no prices")
+    s = sub.add_parser("cross-check", help="latest TradingView cross-check results (match, mismatch, no stored value)")
+    s.add_argument("symbol", nargs="?")
     s = sub.add_parser("audit")
     s.add_argument("action", choices=("tail", "verify"))
     s.add_argument("-n", type=int, default=20)

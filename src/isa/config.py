@@ -52,6 +52,34 @@ def load_dotenv(path: Path | None = None) -> None:
             os.environ[key] = value
 
 
+def set_env_values(values: dict[str, str], path: Path | None = None) -> list[str]:
+    """Write non-secret KEY=VALUE settings into .env, keeping every other line as it is.
+
+    Used only by interactive setup commands run in the user's own terminal.
+    Secrets never go here; they go to the Keychain. Returns the keys written.
+    """
+    p = path or ROOT / ".env"
+    lines = p.read_text(encoding="utf-8").splitlines() if p.is_file() else []
+    pending = {k: v for k, v in values.items() if v}
+    out = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+        if key in pending:
+            out.append(f"{key}={pending.pop(key)}")
+        else:
+            out.append(line)
+    out.extend(f"{k}={v}" for k, v in pending.items())
+    p.write_text("\n".join(out) + "\n", encoding="utf-8")
+    try:
+        p.chmod(0o600)
+    except OSError:
+        pass
+    for k, v in values.items():
+        if v:
+            os.environ[k] = v
+    return [k for k, v in values.items() if v]
+
+
 def db_path() -> Path:
     """Database path: ISA_DB_PATH if set, else data/isa.db in the repo."""
     raw = os.environ.get("ISA_DB_PATH")
