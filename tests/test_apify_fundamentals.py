@@ -127,6 +127,19 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(refused["confirmed"], 0)
         self.assertIn("third_party", refused["issues"][0]["issue"])
 
+    def test_apify_facts_are_not_sent_to_the_blind_verifier(self):
+        from isa.importers.facts import import_facts
+        from isa.importers.verify import verify_targets
+        conn = db()
+        facts, _, _ = af.to_facts([item()], ["RELIANCE"], TODAY)
+        af.store(conn, facts)
+        import_facts(conn, [{"symbol": "RELIANCE", "metric": "cash", "period_end": "2026-03-31",
+                             "published_at": "2026-05-01", "value": 1.0, "origin": "third_party",
+                             "source_ref": "https://www.example-news.in/reliance-results"}],
+                     "news", extracted_by="llm")
+        targets = verify_targets(conn, denied={"screener.in", "moneycontrol.com"})
+        self.assertEqual([t["metric"] for t in targets], ["cash"])  # screener-sourced facts left for the user
+
     def test_rerun_keeps_confirmations_but_changed_value_is_pending_again(self):
         conn = db()
         facts, _, _ = af.to_facts([item()], ["RELIANCE"], TODAY)

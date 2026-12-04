@@ -57,3 +57,11 @@ comparison_tolerance_percent = 2   # Moneycontrol vs Screener difference counted
 require_both_sources = true        # keep a stock only when both sources answered
 max_concurrency = 2                # stocks fetched at once (keep low to avoid rate limits)
 timeout_secs = 280                 # Apify's synchronous run limit is 300 s
+
+[verification]
+# A pending fact is confirmed automatically when an independent second reading
+# (fact-verifier agent, different website, value not shown to it) agrees within:
+rel_tolerance = 0.01          # 1% of the value for amounts, EPS, days, shares
+abs_tolerance = 0.01          # ... but never tighter than this
+pct_points_tolerance = 0.1    # percentages: within 0.1 percentage points
+                              # flags (auditor_qualified/resigned) must match exactly
