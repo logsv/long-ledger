@@ -896,7 +896,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("verify-facts", help="apply independent second readings; confirms matches from another site")
     s.add_argument("--file", required=True)
     s = sub.add_parser("research-targets", help="work queue for /research (by weight, or given symbols/names)")
-    s.add_argument("queries", nargs="*", help="symbols or company names, e.g. SANGHVIMOV \"Sanghvi Movers\"")
+    s.add_argument("queries", nargs="*", help="symbols or company names, e.g. DEMOPUMP \"Demo Pumps\"")
     s.add_argument("--top", type=int, default=20, help="at most N targets after filtering (0 = no limit)")
     s.add_argument("--range", help="weight ranks, e.g. 21-40 (portfolio order, then watchlist)")
     s.add_argument("--only", action="append", choices=BUCKETS,

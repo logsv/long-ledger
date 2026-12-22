@@ -1,7 +1,7 @@
 ---
 name: dashboard
-description: Start, check or stop the local-only dashboard on 127.0.0.1:8770, or explain how to extend it.
-argument-hint: "[start|status|stop]"
+description: Start, check or stop the local dashboard on 127.0.0.1:8770, or explain how to extend it.
+argument-hint: "[start|status|stop] [--demo]"
 disable-model-invocation: true
 allowed-tools: Bash(python3 tools/dashboard.py:*), Bash(python3 tools/isa.py:*)
 ---
@@ -10,14 +10,11 @@ allowed-tools: Bash(python3 tools/dashboard.py:*), Bash(python3 tools/isa.py:*)
 
 The dashboard is a live browser view of the database: Overview, Holdings, Trades, Tax lots and Data quality, with filters, grouping, CSV export and buttons. The server is `python3 tools/dashboard.py`, built from the Python standard library plus the vendored Tabulator. Details are in `[building.md](building.md)`.
 
-**Local only, not in git:** the dashboard code (`src/isa/web/`, `tools/dashboard.py`, `tests/test_web.py`) is listed in `.gitignore` and exists only on this machine. A fresh clone has these instructions but not the code; rebuild it from [building.md](building.md).
-
-If `tools/dashboard.py` is missing, say so and offer to rebuild it from the skill file. Never fetch code from elsewhere.
-
 `$ARGUMENTS`:
 - empty or `start`: start the dashboard
 - `status`: check whether it's running
 - `stop`: stop it
+- `--demo`: show the made-up portfolio (run `python3 tools/isa.py demo` first)
 - `--port N`: use a port other than 8770
 
 ## start

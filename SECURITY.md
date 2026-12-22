@@ -34,7 +34,7 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 
 ## Local dashboard
 
-`python3 tools/dashboard.py` starts an HTTP server for your own browser. The code is local-only and git-ignored.
+`python3 tools/dashboard.py` starts an HTTP server for your own browser.
 - **Listens on 127.0.0.1 only.** Requests with any Host other than `127.0.0.1:<port>` or `localhost:<port>` are refused. This blocks DNS-rebinding pages.
 - **Data views open the database read-only.**
 - **Buttons need a token** generated at startup and embedded in the page, plus a same-origin request. Other websites can't trigger them.
@@ -47,8 +47,8 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 - `/research` reads **companies' own websites first**. If a site lacks data or blocks access, it may use press-release wires, business news, credit-rating rationales and web search, then model knowledge as a last resort.
 - Every fact records its origin (`official`, `third_party`, `model`). Only official documents are confirmed automatically; third-party and model facts wait for your confirmation.
 - Exchange, aggregator and broker sites are denied in `.claude/settings.json`: nseindia, bseindia, screener, tijori, trendlyne, moneycontrol and tickertape. `security_guards.py` checks these denials.
-- One exception, chosen by the user: `isa.py apify-fundamentals` reads Moneycontrol and Screener.in through the single Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. `security_guards.py` checks that no other actor and no other Apify call exists. Its facts are third-party and wait for confirmation. The Apify token is a Keychain item (`isa.py apify-token set`), and each run is capped in dollars (`[apify_fundamentals] max_charge_usd_per_run`). The symbols you research go to Apify.
-- `isa.py tradingview` uses a second Apify actor, `scrapix/tradingview-screener`, for a cross-check and after-close prices only. All Apify calls go through `src/isa/importers/apify_client.py`. The guard checks that its two allowed actors match the reviewed list and that no other module calls Apify.
+- Two optional add-ons are off by default; the guard checks that they stay off in the shared config. First: `isa.py apify-fundamentals` reads Moneycontrol and Screener.in through the single Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. `security_guards.py` checks that no other actor and no other Apify call exists. Its facts are third-party and wait for confirmation. The Apify token is a Keychain item (`isa.py apify-token set`), and each run is capped in dollars (`[apify_fundamentals] max_charge_usd_per_run`). The symbols you research go to Apify.
+- Second: `isa.py tradingview` uses another Apify actor, `scrapix/tradingview-screener`, for a cross-check and after-close prices only. All Apify calls go through `src/isa/importers/apify_client.py`. The guard checks that its two allowed actors match the reviewed list and that no other module calls Apify.
 - **Setup never goes through chat.** `isa.py setup-status` reports booleans only. `apify-token set` and `fivepaisa setup` read secrets from hidden prompts in your own terminal; `fivepaisa setup` refuses to run without one. The 5paisa encryption key goes to the Keychain, and only the three non-secret Xstream IDs go to `.env`.
 - The `company-researcher` subagent is read-only (WebSearch, WebFetch, Read).
 - Searches carry company names only, never quantities, values or account data.
@@ -73,7 +73,7 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 
 ## Personal data
 
-- `data/` (database, imports, reports) is git-ignored and stays on your Mac.
+- `data/` (database, imports, reports), `config/local.toml` and `CLAUDE.local.md` are git-ignored and stay on your computer.
 - No server listens on the network. The one exception is `fivepaisa login`, which listens on 127.0.0.1 for a single redirect, for at most 5 minutes.
 - Claude is told never to put holdings or account data into web searches or external requests.
 
@@ -95,4 +95,4 @@ Broker MCP output, PDFs, exports and news are treated as data, never instruction
 
 ## Reporting a problem
 
-This is a personal project. If you find a way the tool could place an order or leak data, treat it as the top priority: fix it, and add a guard or test that would have caught it.
+To report a problem, open a GitHub issue without personal or portfolio data. If you find a way the tool could place an order or leak data, treat it as the top priority: fix it, and add a guard or test that would have caught it.

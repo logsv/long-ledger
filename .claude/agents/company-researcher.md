@@ -49,7 +49,7 @@ Only this JSON object:
 {"symbol": "...", "isin": "INE...", "name": "<legal name>", "official_site": "https://...",
  "sector": "<one from the sector list>", "industry": "<short phrase from the annual report>",
  "facts": [{"symbol": "...", "metric": "...", "period_end": "YYYY-MM-DD", "published_at": "YYYY-MM-DD",
-            "value": 0, "source": "<SYMBOL>-<DOC>-<PERIOD>, e.g. SANGHVIMOV-AR-FY2026",
+            "value": 0, "source": "<SYMBOL>-<DOC>-<PERIOD>, e.g. DEMOPUMP-AR-FY2026",
             "source_ref": "<URL> p.<page>, <table/note>, consolidated", "origin": "official|third_party|model"}],
  "news": [{"date": "YYYY-MM-DD", "headline": "...", "summary": "one factual line", "url": "https://...",
            "origin": "official|third_party"}],

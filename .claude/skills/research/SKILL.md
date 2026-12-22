@@ -22,14 +22,15 @@ Only official documents can be confirmed automatically. Third-party and model fa
 - `stale` (or `update`): data exists but a newer annual report or shareholding quarter is due
 - `--top N`: at most N companies (default 20)
 - `--range A-B`: holdings ranked A to B by weight, for example `21-40`
-- one or more **symbols or company names**, for example `SANGHVIMOV "Hero MotoCorp" "Pace Digitek"`. Quote names that contain spaces.
+- one or more **symbols or company names**, for example `DEMOPUMP "Demo Motors" "Demo Digital"`. Quote names that contain spaces.
 - `--refresh`: only companies that already have data (older form of `stale`)
 
 Filters combine: `/research new --range 21-40 --top 5`.
 
 ## Setup check (every run, before Step 0)
 Run `python3 tools/isa.py setup-status`. It reports booleans only, never a value.
-- If `ready.apify` is false, tell the user that the Apify steps (Step 3b's fallback and Step 4b's TradingView cross-check) need an Apify token. Offer to set it up now:
+- `addons` shows which optional sources the user turned on. If both are off, skip Steps 3b and 4b and don't suggest them.
+- If an add-on is on but `apify.token_in_keychain` is false, tell the user that its step (3b: `apify_fundamentals`, 4b: `tradingview`) needs an Apify token. Offer to set it up now:
   - In the Claude desktop app, open `python3 tools/isa.py apify-token set` in the user's terminal with the terminal tool. The user types the token there, at a hidden prompt.
   - Anywhere else, give them that command to run in their own terminal.
   - **Never ask for the token in chat.** When they say it is done, run `setup-status` again.
@@ -96,7 +97,7 @@ These facts come from a denied site, so the verifier skips them. They stay pendi
    - For `not_found`, `not_independent` or `no_source` verdicts, run one more round: `verify-targets` again (the tried sites are now in `avoid_sites`), then the subagent, then `verify-facts`. Stop after that round.
 3. Whatever is still pending stays out of the analysis. Report it with the verdict and detail. Never confirm by id yourself to get past a `mismatch` or `check_issue`, and never use `--skip-checks`.
 
-## Step 4b: TradingView cross-check (only when `ready.apify` is true)
+## Step 4b: TradingView cross-check (only when `ready.tradingview` is true)
 Run `python3 tools/isa.py tradingview --no-prices <the researched SYMBOLS>`. It compares TradingView's latest annual revenue and PAT with the stored facts. The year is matched on revenue; a period is never guessed.
 - `mismatch`: a real disagreement for that fiscal year. Often it's a definition gap, such as PAT attributable to shareholders versus total profit.
 - `period_unclear`: TradingView's revenue matches none of the two latest stored years.

@@ -243,17 +243,17 @@ class CorporateActionTest(unittest.TestCase):
         import tempfile
         from isa.importers.fivepaisa_tx import import_statement
         conn = db()
-        import_securities(conn, [{"symbol": "SWELECTES", "name": "SWELECT ENERGY SYSTEMS LTD"},
-                                 {"symbol": "TDPOWERSYS", "name": "TD POWER SYSTEMS LTD"},
+        import_securities(conn, [{"symbol": "DEMOSOLAR", "name": "DEMO SOLAR SYSTEMS LTD"},
+                                 {"symbol": "DEMOPOWER", "name": "DEMO POWER SYSTEMS LTD"},
                                  {"symbol": "NIFTYBEES", "name": "Nippon India ETF Nifty 50 BeES"},
-                                 {"symbol": "JUNIORBEES", "name": "Nippon India ETF Nifty Next 50 Junior BeES"}])
-        import_trades(conn, [trade("TDPOWERSYS", "buy", 5, 800, "2026-02-03", "T1")], "fivepaisa")
+                                 {"symbol": "NEXTBEES", "name": "Nippon India ETF Nifty Next 50 Junior BeES"}])
+        import_trades(conn, [trade("DEMOPOWER", "buy", 5, 800, "2026-02-03", "T1")], "fivepaisa")
         hdr = ["Transaction Date", "Company Name", "Exchange", "Type", "Quantity", "Price", "Tax/Charges",
                "Brokerage", "Remarks"]
         rows = [["EQUITY Transaction"], hdr,
-                ["2026-02-03", "TD Power Systems", "NSE", "Buy", "5", "800", "0", "0", "Buy Trade"],      # covered
-                ["2026-03-05", "Swelect Energy Syste", "NSE", "Buy", "7", "0", "0", "0", "OffMarket-In"],  # prefix
-                ["2026-08-24", "TD Power Systems", "NSE", "Buy", "5", "0", "0", "0", "Split - 1.00:2.00"],
+                ["2026-02-03", "Demo Power Systems", "NSE", "Buy", "5", "800", "0", "0", "Buy Trade"],      # covered
+                ["2026-03-05", "Demo Solar Syste", "NSE", "Buy", "7", "0", "0", "0", "OffMarket-In"],  # prefix
+                ["2026-08-24", "Demo Power Systems", "NSE", "Buy", "5", "0", "0", "0", "Split - 1.00:2.00"],
                 ["2026-04-01", "Nifty BeES", "NSE", "Buy", "3", "250", "0", "0", "Buy Trade"],            # ambiguous
                 ["Statement generated as on ..."]]
         with tempfile.TemporaryDirectory() as d:
@@ -265,8 +265,8 @@ class CorporateActionTest(unittest.TestCase):
         self.assertEqual([u["name"] for u in res["unmatched_names"]], ["Nifty BeES"])  # two BeES ETFs: not guessed
         book = build_lots(conn, cfg().tax)
         x = next(l for l in book.open_lots if l.origin == "transfer_in")
-        self.assertEqual((x.symbol, x.acquired_before, x.cost_known), ("SWELECTES", "2026-03-06", False))
-        td = next(l for l in book.open_lots if l.symbol == "TDPOWERSYS")
+        self.assertEqual((x.symbol, x.acquired_before, x.cost_known), ("DEMOSOLAR", "2026-03-06", False))
+        td = next(l for l in book.open_lots if l.symbol == "DEMOPOWER")
         self.assertEqual((td.quantity, td.cost), (10, 400))
 
 
@@ -279,21 +279,21 @@ class CorporateActionTest(unittest.TestCase):
         hdr = ["Transaction Date", "Company Name", "Exchange", "Type", "Quantity", "Price", "Tax/Charges",
                "Brokerage", "Remarks"]
         rows = [hdr,
-                ["2025-06-02", "Thermax", "NSE", "Buy", "4", "3500", "0", "0", "Buy Trade"],
-                ["2025-09-10", "Thermax", "NSE", "Sell", "4", "3700", "0", "0", "Sell Trade"],
-                ["2026-07-01", "Vedanta Power", "NSE", "Buy", "25", "0", "0", "0", "Demerger-In"]]
+                ["2025-06-02", "Demo Therm", "NSE", "Buy", "4", "3500", "0", "0", "Buy Trade"],
+                ["2025-09-10", "Demo Therm", "NSE", "Sell", "4", "3700", "0", "0", "Sell Trade"],
+                ["2026-07-01", "Demo Energy", "NSE", "Buy", "25", "0", "0", "0", "Demerger-In"]]
         with tempfile.TemporaryDirectory() as d:
             with open(d + "/s.csv", "w", newline="") as fh:
                 csv.writer(fh).writerows(rows)
             m = Path(d) / "name-map.csv"
-            m.write_text("company_name,symbol\nThermax,thermax\nVedanta Power,VEDPOWER\n")
+            m.write_text("company_name,symbol\nDemo Therm,demotherm\nDemo Energy,DEMOENERGY\n")
             res = import_statement(conn, d + "/s.csv", m)
             again = import_statement(conn, d + "/s.csv", m)
         self.assertEqual((res["trades"], res["demergers"], res["unmatched_names"]), (2, 1, []))
         self.assertEqual((again["trades"], again["duplicates"]), (0, 3))
         syms = {r[0] for r in conn.execute("SELECT symbol FROM security")}
-        self.assertTrue({"THERMAX", "VEDPOWER"} <= syms)
-        self.assertEqual(conn.execute("SELECT COUNT(*) FROM trade WHERE symbol = 'THERMAX'").fetchone()[0], 2)
+        self.assertTrue({"DEMOTHERM", "DEMOENERGY"} <= syms)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM trade WHERE symbol = 'DEMOTHERM'").fetchone()[0], 2)
 
 
 class NameMapTest(unittest.TestCase):

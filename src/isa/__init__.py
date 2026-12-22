@@ -5,4 +5,4 @@ workspace) fetches records, extracts facts from documents and explains the
 results, but never changes them.
 """
 
-ENGINE_VERSION = "0.8.0-dev"
+ENGINE_VERSION = "1.0.0-dev"

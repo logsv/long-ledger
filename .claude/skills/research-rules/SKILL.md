@@ -35,7 +35,7 @@ Other rules:
 
 Their terms forbid automated collection. Don't look for a way around that through mirrors, caches or proxies. If a denied site is the only source for a figure, report the figure as not found. The user can download that exchange file by hand into `data/imports/`.
 
-### The one exception: Apify (user decision, 2026-12-04)
+### The one exception: Apify (an add-on, off unless the user turned it on in `config/local.toml`)
 Moneycontrol and Screener.in may be read only by `python3 tools/isa.py apify-fundamentals [SYMBOLS]`, which goes through the single Apify actor `fascinating_lentil/india-stock-fundamentals-scraper`. `tools/security_guards.py` allows no other actor and no other Apify call. WebFetch to both sites stays denied, and the researcher and verifier agents never use this route.
 - **Who runs it, and when:** the main session only, when the user asks or a company's own site has no data. Run `--dry-run` first and show the count and estimated cost.
 - **The token:** it lives in the Keychain. If `isa.py apify-token status` says it is missing, the user runs `isa.py apify-token set` in their own terminal. Never ask for the token in chat.

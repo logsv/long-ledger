@@ -23,7 +23,7 @@ Broker sessions expire every day (a regulatory requirement), so check all three 
 - **Setup:** `python3 tools/isa.py setup-status`. Every command under `run_in_your_terminal` (`fivepaisa setup`, `apify-token set`) prompts for secrets itself.
   - In the Claude desktop app, open them in the user's terminal with the terminal tool.
   - Otherwise, list them for the user to run.
-  - Never ask for a key, ID or token in chat. Apify is optional: without it, `/daily` simply skips the TradingView prices from `/sync` Step 3b.
+  - Never ask for a key, ID or token in chat. TradingView is an optional add-on: without it, `/daily` simply skips the TradingView prices from `/sync` Step 3b.
 
 If any is signed out, tell the user in one list what to do, and wait:
 - Kite and INDmoney: run `/mcp` and sign in on the broker's own page.
