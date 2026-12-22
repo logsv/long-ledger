@@ -127,6 +127,12 @@ def evaluate(conn: sqlite3.Connection, cfg: Config, symbol: str, as_of: date,
         notes.append(f"{label} blocked by governance red flag: " + "; ".join(veto))
         label = "HOLD"
 
+    # Evidence gate: a positive label needs every required block. Negative labels are not gated.
+    missing = [n for n in cfg.weights["evidence_gate"]["required_for_buy"] if n not in used]
+    if missing and label in ("BUY", "ACCUMULATE"):
+        notes.append(f"{label} held back to HOLD: not enough data on " + ", ".join(missing))
+        label = "HOLD"
+
     # Confidence: coverage x completeness x agreement x freshness.
     all_w = sum(w.values())
     coverage = total_w / all_w

@@ -56,8 +56,9 @@ def evaluate(d: Data, symbol: str) -> BlockResult:
     ebit = d.latest(symbol, "ebit")
     equity = d.latest(symbol, "total_equity")
     debt = d.latest(symbol, "total_debt")
-    if ebit and equity:
-        ce = equity[1] + (debt[1] if debt else 0.0)
+    # A missing debt figure is unknown, not zero: ratios that need it are left out.
+    if ebit and equity and debt:
+        ce = equity[1] + debt[1]
         if ce > 0:
             roce = ebit[1] / ce * 100
             ev.append(Evidence("roce", round(roce, 2), band(roce, [(20, 2), (15, 1), (10, 0), (6, -1)]),
@@ -75,8 +76,8 @@ def evaluate(d: Data, symbol: str) -> BlockResult:
         ev.append(Evidence("ebitda_margin", round(now, 2), pts,
                            f"EBITDA margin {now:.1f}% vs {avg:.1f}% earlier ({delta:+.1f} pts)", margins[-1][0]))
 
-    if equity and equity[1] > 0:
-        de = (debt[1] if debt else 0.0) / equity[1]
+    if equity and equity[1] > 0 and debt:
+        de = debt[1] / equity[1]
         pts = 2.0 if de <= 0.1 else 1.0 if de <= 0.5 else 0.0 if de <= 1 else -1.0 if de <= 2 else -2.0
         ev.append(Evidence("debt_to_equity", round(de, 2), pts, f"Debt/equity {de:.2f}", equity[0]))
 

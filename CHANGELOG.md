@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Evidence gate for positive labels:** BUY and ACCUMULATE now need fundamentals, governance and valuation data (`[evidence_gate]` in `config/weights.toml`). Otherwise the label is HOLD, with a note naming the missing blocks. TRIM and SELL are not gated.
 - **TradingView cross-check and prices** (`src/isa/importers/tradingview.py`, `isa.py tradingview`, `isa.py cross-check`):
   - TradingView's latest annual revenue and PAT, through the Apify actor `scrapix/tradingview-screener`, are compared with stored facts. The fiscal year is anchored on revenue and never guessed.
   - Results go to the new `external_check` table (schema v7) and appear in `/analyze`, `/research` Step 4b and `/sync` Step 3b. They are never facts or labels.
@@ -30,6 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Sell check** (`src/isa/sellcheck.py`, `isa.py sell-check`): fundamentals (score now vs a year ago, point-in-time), trend, future (thesis conditions and news) and team and governance, each OK / Watch / Concern / No data with reasons, plus tax if sold now. Charts: score history, price vs NIFTY 500, promoter holding and pledge. Used by `/sell-review`, the dashboard and the report; it never changes the label.
 
 ### Fixed
+- **Missing debt no longer counts as zero debt.** Debt/equity, ROCE and EV/EBITDA (current and historical), and ROCE in the business-trend chart, are left out when no debt figure is stored. Before, a stock with no debt data got the top debt score. A stored debt of 0 still counts as debt-free. Labels can change on the next run; signals record engine version `0.8.0-dev`.
 - **Double counting with INDmoney.** INDmoney's holdings are totals across the Kite and 5paisa accounts linked to it, and they were added on top of the quantities fetched from Kite and 5paisa. Now only the part of INDmoney's total beyond them counts as INDmoney's own (`src/isa/holdings.py`), in positions, weights, tax lots and reconciliation, and each overlapping stock gets a reconciliation note. On the real data this brought the total in line with INDmoney's own net worth (within 0.3%).
 - Return per year now uses the broker's cost (the figure P&L uses), spread over the open lots' buy dates, so it no longer disagrees with P&L.
 

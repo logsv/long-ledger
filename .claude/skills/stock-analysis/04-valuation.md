@@ -3,7 +3,7 @@
 **Multiples now:**
 - P/E = price ÷ latest annual EPS
 - P/B = price ÷ (equity ÷ shares)
-- EV/EBITDA = (price × shares + debt − cash) ÷ EBITDA
+- EV/EBITDA = (price × shares + debt − cash) ÷ EBITDA; left out when debt is not known
 
 Amounts are in INR crore and shares in crore.
 

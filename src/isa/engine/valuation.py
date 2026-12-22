@@ -29,8 +29,8 @@ def current_multiples(d: Data, symbol: str, price: float) -> dict[str, float | N
     if eq and sh and sh[1] > 0 and eq[1] > 0:
         out["pb"] = price / (eq[1] / sh[1])
     ebitda, debt, cash = d.latest(symbol, "ebitda"), d.latest(symbol, "total_debt"), d.latest(symbol, "cash")
-    if ebitda and sh and ebitda[1] > 0:
-        ev_ = price * sh[1] + (debt[1] if debt else 0.0) - (cash[1] if cash else 0.0)
+    if ebitda and sh and debt and ebitda[1] > 0:  # no debt figure: EV is unknown
+        ev_ = price * sh[1] + debt[1] - (cash[1] if cash else 0.0)
         out["ev_ebitda"] = ev_ / ebitda[1]
     return out
 
@@ -51,8 +51,8 @@ def _history(d: Data, symbol: str, years: int) -> dict[str, list[float]]:
             hist["pe"].append(px / e)
         if period in eq and period in sh and sh[period][0] > 0 and eq[period][0] > 0:
             hist["pb"].append(px / (eq[period][0] / sh[period][0]))
-        if period in ebitda and period in sh and ebitda[period][0] > 0:
-            ev_ = px * sh[period][0] + debt.get(period, (0.0,))[0] - cash.get(period, (0.0,))[0]
+        if period in ebitda and period in sh and period in debt and ebitda[period][0] > 0:
+            ev_ = px * sh[period][0] + debt[period][0] - cash.get(period, (0.0,))[0]
             hist["ev_ebitda"].append(ev_ / ebitda[period][0])
     return hist
 

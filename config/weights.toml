@@ -16,6 +16,11 @@ accumulate = 0.4
 hold = -0.4         # composite > hold  -> HOLD
 trim = -1.0         # composite > trim  -> TRIM, otherwise SELL
 
+[evidence_gate]
+# BUY/ACCUMULATE need all of these blocks, each with at least min_block_completeness
+# of its inputs. Otherwise the label is HOLD with a note. TRIM/SELL are not gated.
+required_for_buy = ["fundamentals", "governance", "valuation"]
+
 [confidence]
 min_block_completeness = 0.3   # below this for every block -> INSUFFICIENT_DATA
 stale_fundamentals_days = 456  # ~15 months without a new annual filing

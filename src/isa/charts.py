@@ -550,7 +550,7 @@ def business_chart(conn, symbol: str, as_of: date) -> str:
     if len(years) < 2:
         return _empty(title, "Needs at least 2 years of confirmed company data (/research).")
     lab = [f"FY{p[2:4]}" for p in years]
-    roce = [(ebit[p] / (eq[p] + debt.get(p, 0)) * 100) if p in ebit and p in eq and (eq[p] + debt.get(p, 0)) > 0 else None
+    roce = [(ebit[p] / (eq[p] + debt[p]) * 100) if p in ebit and p in eq and p in debt and (eq[p] + debt[p]) > 0 else None
             for p in years]
     crore = lambda v: f"₹{v:,.0f} cr"  # noqa: E731
     body = ("<div class='viz-grid2'>"

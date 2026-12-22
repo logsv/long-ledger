@@ -23,6 +23,10 @@
 | > −1.0 | TRIM |
 | otherwise | SELL |
 
+**Evidence gate.** BUY and ACCUMULATE need fundamentals, governance and valuation, each at 30% completeness or more (`[evidence_gate]` in `config/weights.toml`). If one is short, the label is HOLD and a note names the missing blocks. TRIM and SELL are not gated.
+
+**Missing debt is unknown, not zero.** Without a debt figure, debt/equity, ROCE and EV/EBITDA are left out, which lowers completeness.
+
 **Confidence (0–100)** = coverage × completeness × agreement × freshness.
 - **Coverage:** the share of all block weight that had data. It is at most 0.7 until the Phase 2 blocks exist.
 - **Agreement:** the share of blocks pointing the same way as the composite.
