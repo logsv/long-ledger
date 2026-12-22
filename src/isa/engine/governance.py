@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .base import BlockResult, Data, Evidence, cagr
+from .base import BlockResult, Data, Evidence, cagr, share_break_text
 
 
 def _year_ago(d: Data, symbol: str, metric: str):
@@ -72,7 +72,9 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
 
     shares = d.latest(symbol, "shares_outstanding")
     old = d.value_years_back(symbol, "shares_outstanding", 3)
-    if shares and old:
+    if shares and old and not d.comparable(symbol, old[0]):
+        ev.append(Evidence("share_dilution_cagr", None, None, f"Dilution not scored: {share_break_text(d, symbol)}", shares[0]))
+    elif shares and old:
         span = (date.fromisoformat(shares[0]) - date.fromisoformat(old[0])).days / 365.25
         c = cagr(old[1], shares[1], span)
         if c is not None:

@@ -308,6 +308,37 @@ def cmd_watch(conn, cfg, args):
     return {"symbol": sym, "action": args.action}
 
 
+def cmd_corporate_action(conn, cfg, args):
+    """Record splits and bonuses, or list share-count jumps that look like unrecorded ones."""
+    if args.action == "list":
+        return [dict(r) for r in conn.execute("SELECT * FROM corporate_action ORDER BY symbol, ex_date")]
+    if args.action == "suspected":
+        from .engine.base import Data
+        d = Data(conn, date.today())
+        syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM fundamental_fact ORDER BY symbol")]
+        return [{"symbol": s, **b} for s in syms if (b := d.share_break(s))]
+    if args.action == "remove":
+        row = conn.execute("SELECT * FROM corporate_action WHERE id = ?", (args.id,)).fetchone()
+        if not row:
+            raise ImportError_(f"no corporate action with id {args.id}")
+        conn.execute("DELETE FROM corporate_action WHERE id = ?", (args.id,))
+        audit.append(conn, "corporate_action", {"action": "remove", **dict(row)}, symbol=row["symbol"])
+        conn.commit()
+        return {"removed": dict(row)}
+    sym, ex = normalize_symbol(args.symbol), date.fromisoformat(args.ex_date).isoformat()
+    if args.ratio <= 0 or args.ratio == 1:
+        raise ImportError_("--ratio is new shares per old share, for example 2 for a 1:1 bonus")
+    ensure_security(conn, sym)
+    cur = conn.execute("INSERT OR IGNORE INTO corporate_action(symbol, ex_date, kind, ratio, source, note)"
+                       " VALUES (?, ?, ?, ?, 'user', ?)", (sym, ex, args.kind, args.ratio, args.note))
+    if cur.rowcount:
+        audit.append(conn, "corporate_action", {"action": "add", "ex_date": ex, "kind": args.kind,
+                                                "ratio": args.ratio, "note": args.note}, symbol=sym)
+    conn.commit()
+    return {"symbol": sym, "ex_date": ex, "kind": args.kind, "ratio": args.ratio, "added": bool(cur.rowcount),
+            "note": "applies to tax lots bought before this date in every account, and to EPS, dividends and share counts"}
+
+
 def cmd_thesis(conn, cfg, args):
     if args.action == "list":
         q, a = "SELECT * FROM thesis_condition WHERE active = 1", ()
@@ -852,6 +883,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("add", "remove", "list"))
     s.add_argument("symbol", nargs="?")
     s.add_argument("--note")
+    s = sub.add_parser("corporate-action", help="splits and bonuses: add, list, remove, or list suspected unrecorded ones")
+    s.add_argument("action", choices=("add", "list", "remove", "suspected"))
+    s.add_argument("symbol", nargs="?")
+    s.add_argument("--ex-date", help="YYYY-MM-DD")
+    s.add_argument("--kind", choices=("split", "bonus"))
+    s.add_argument("--ratio", type=float, help="new shares per old share: 2 for a 1:1 bonus or a face value 10 to 5 split")
+    s.add_argument("--note", help="where you read it, e.g. the company notice URL")
+    s.add_argument("--id", type=int, help="for remove")
     s = sub.add_parser("thesis")
     s.add_argument("action", choices=("add", "list", "retire"))
     s.add_argument("symbol", nargs="?")
@@ -913,6 +952,11 @@ def build_parser() -> argparse.ArgumentParser:
 def _validate(args, p: argparse.ArgumentParser) -> None:
     if args.cmd == "watch" and args.action in ("add", "remove") and not args.symbol:
         p.error("watch add/remove needs a symbol")
+    if args.cmd == "corporate-action":
+        if args.action == "add" and None in (args.symbol, args.ex_date, args.kind, args.ratio):
+            p.error("corporate-action add SYMBOL --ex-date YYYY-MM-DD --kind split|bonus --ratio N")
+        if args.action == "remove" and args.id is None:
+            p.error("corporate-action remove --id N")
     if args.cmd == "thesis":
         if args.action == "add" and None in (args.symbol, args.metric, args.op, args.threshold):
             p.error("thesis add SYMBOL METRIC OP THRESHOLD")

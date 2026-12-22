@@ -570,7 +570,7 @@ def pe_chart(conn, symbol: str, as_of: date) -> str:
     pts = []
     for period, eps, pub in d.series(symbol, "eps"):
         px = d.price_on(symbol, pub)
-        if px and eps > 0:
+        if px and eps > 0 and d.comparable(symbol, period):
             pts.append((pub, px / eps))
     lp = d.last_price(symbol)
     eps_now = d.latest(symbol, "eps")

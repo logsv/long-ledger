@@ -27,6 +27,8 @@
 
 **Missing debt is unknown, not zero.** Without a debt figure, debt/equity, ROCE and EV/EBITDA are left out, which lowers completeness.
 
+**Splits and bonuses.** Per-share figures and prices are put on today's share basis using recorded actions. If the share count jumps 1.4× or more without matching new equity and no action is recorded, EPS growth, dilution, PEG and P/E history across the jump are not scored. Tell the user to check the company's notice, then `isa.py corporate-action add`.
+
 **Confidence (0–100)** = coverage × completeness × agreement × freshness.
 - **Coverage:** the share of all block weight that had data. It is at most 0.7 until the Phase 2 blocks exist.
 - **Agreement:** the share of blocks pointing the same way as the composite.

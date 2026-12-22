@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from datetime import date, timedelta
 
@@ -11,7 +12,7 @@ from .. import ENGINE_VERSION
 from ..audit import append, now_utc
 from ..config import Config
 from . import fundamentals, governance, monitor, technicals, valuation
-from .base import BlockResult, Data
+from .base import PER_SHARE, BlockResult, Data, recorded_actions
 
 LABELS = ("BUY", "ACCUMULATE", "HOLD", "TRIM", "SELL", "INSUFFICIENT_DATA", "ETF")
 COMPANY_BLOCKS = ("fundamentals", "governance", "valuation")
@@ -64,9 +65,14 @@ def _check_thesis(conn: sqlite3.Connection, symbol: str, metrics: dict) -> list[
            "<": lambda a, b: a < b, "<=": lambda a, b: a <= b}
     results = []
     for c in conn.execute("SELECT * FROM thesis_condition WHERE symbol = ? AND active = 1", (symbol,)):
-        value = metrics.get(c["metric"])
-        status = "unknown" if value is None else ("holds" if ops[c["op"]](value, c["threshold"]) else "broken")
-        results.append({"id": c["id"], "metric": c["metric"], "op": c["op"], "threshold": c["threshold"],
+        value, threshold = metrics.get(c["metric"]), c["threshold"]
+        if value is not None and c["metric"] in PER_SHARE:  # condition written before a split: same basis as the value
+            last = conn.execute("SELECT MAX(d) FROM (SELECT MAX(date) d FROM price_daily WHERE symbol = ?1"
+                                " UNION SELECT MAX(as_of) FROM holding_snapshot WHERE symbol = ?1)", (symbol,)).fetchone()[0] or ""
+            f = math.prod(r for ex, r in recorded_actions(conn, symbol) if c["created_at"][:10] < ex <= last)
+            threshold = threshold * f if c["metric"] == "shares_outstanding" else threshold / f
+        status = "unknown" if value is None else ("holds" if ops[c["op"]](value, threshold) else "broken")
+        results.append({"id": c["id"], "metric": c["metric"], "op": c["op"], "threshold": threshold,
                         "value": value, "status": status, "note": c["note"]})
     return results
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from .base import BlockResult, Data, Evidence, band, cagr
+from .base import PER_SHARE, BlockResult, Data, Evidence, band, cagr, share_break_text
 
 GROWTH_CUTS = [(15, 2), (10, 1), (5, 0), (0, -1)]
 
@@ -13,9 +13,14 @@ def _growth(d: Data, symbol: str, metric: str, label: str) -> Evidence | None:
     latest = d.latest(symbol, metric)
     if not latest:
         return None
+    not_comparable = None
     for years in (5, 3):
         old = d.value_years_back(symbol, metric, years)
         if not old:
+            continue
+        if metric in PER_SHARE and not d.comparable(symbol, old[0]):
+            not_comparable = Evidence(f"{metric}_cagr_{years}y", None, None,
+                                      f"{label} growth not scored: {share_break_text(d, symbol)}", latest[0])
             continue
         span = (date.fromisoformat(latest[0]) - date.fromisoformat(old[0])).days / 365.25
         g = cagr(old[1], latest[1], span)
@@ -28,7 +33,7 @@ def _growth(d: Data, symbol: str, metric: str, label: str) -> Evidence | None:
                             latest[0])
         return Evidence(key, round(g, 2), band(g, GROWTH_CUTS),
                         f"{label} {years}y CAGR {g:.1f}%", latest[0])
-    return None
+    return not_comparable
 
 
 def evaluate(d: Data, symbol: str) -> BlockResult:

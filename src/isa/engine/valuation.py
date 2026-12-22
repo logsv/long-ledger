@@ -42,7 +42,7 @@ def _history(d: Data, symbol: str, years: int) -> dict[str, list[float]]:
     eps, eq, sh = _annual(d, symbol, "eps"), _annual(d, symbol, "total_equity"), _annual(d, symbol, "shares_outstanding")
     ebitda, debt, cash = _annual(d, symbol, "ebitda"), _annual(d, symbol, "total_debt"), _annual(d, symbol, "cash")
     for period, (e, pub) in eps.items():
-        if pub < cutoff:
+        if pub < cutoff or not d.comparable(symbol, period):
             continue
         px = d.price_on(symbol, pub)
         if not px:
@@ -153,7 +153,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
         for n in (5, 3):
             old = d.value_years_back(symbol, "eps", n)
             latest = d.latest(symbol, "eps")
-            if old and latest and old[1] > 0 and latest[1] > 0:
+            if old and d.comparable(symbol, old[0]) and latest and old[1] > 0 and latest[1] > 0:
                 span = (date.fromisoformat(latest[0]) - date.fromisoformat(old[0])).days / 365.25
                 eps_g = ((latest[1] / old[1]) ** (1 / span) - 1) * 100
                 break
