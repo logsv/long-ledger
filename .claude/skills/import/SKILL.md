@@ -47,7 +47,7 @@ Look at the name, header row or first page, then route it:
   - It covers only shares already sold, so INDmoney's current holdings keep estimated dates until a trade-history export is imported.
   - Never quote the PAN or other personal details from this file.
 
-**Unknown ISINs:** if an import returns `unknown_isins`, those stocks aren't in the database yet. They are usually shares you've sold.
+**Unknown ISINs:** if an import returns `unknown_isins`, those stocks aren't in the ledger yet. They are usually shares you've sold.
 1. Look each ISIN up with `mcp__kite__market`, `mode: "search"` (`filter_on: "isin"`).
 2. Write a CSV `symbol,isin,name` with the values **exactly as returned** to `data/imports/mcp/isin-lookup-<date>.csv`.
 3. Run `python3 tools/isa.py import-securities --file <that file>`.

@@ -54,7 +54,7 @@ Common column names from brokers are recognised; see [data formats](docs/DATA_FO
 ## Safety
 
 - **It cannot place orders.** Order tools are denied, the code has no order calls, and a [safety guard](tools/security_guards.py) checks this on every push.
-- **Your data stays with you.** The database, imports, reports and settings are git-ignored. The dashboard listens on 127.0.0.1 only. What you ask Claude to read is processed by Claude, and `/research` searches the web by company name.
+- **Your data stays with you.** Your records are plain CSV and JSON files on your computer, git-ignored with your imports, reports and settings. The dashboard listens on 127.0.0.1 only. What you ask Claude to read is processed by Claude, and `/research` searches the web by company name.
 - **Optional add-ons are off by default.** Read the note in `config/thresholds.toml` before turning one on.
 
 More in [SECURITY.md](SECURITY.md).

@@ -9,7 +9,7 @@ skills:
 ---
 
 You collect company data for the India Stock Analyzer, a personal, analysis-only tool. The orchestrator gives you:
-- the symbol, company name and ISIN. For a company new to the database, only the name is given (symbol null): identify its **NSE symbol** and **ISIN** from the company's own site (investor page, annual report cover or shareholding filing) and return them
+- the symbol, company name and ISIN. For a company new to the ledger, only the name is given (symbol null): identify its **NSE symbol** and **ISIN** from the company's own site (investor page, annual report cover or shareholding filing) and return them
 - what is already stored (latest annual period and shareholding quarter)
 - the accepted metric list with units
 - the sector list

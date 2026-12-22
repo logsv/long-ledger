@@ -5,7 +5,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- **Demo mode:** `isa.py demo` builds a made-up portfolio in its own database with a report; `tools/dashboard.py --demo` shows it.
+- **Your data is now plain files** in `data/ledger/`: CSV for records, JSON for company facts and analysis. Results are the same as before. Run `isa.py migrate-files` once to move an old `data/isa.db`; it checks every record and keeps the old file in `data/backups/`.
+- **Project memory in Markdown** (`data/memory/`, `isa.py memory`), including notes per stock.
+- **`/notion-sync`:** keeps a readable copy of stock analysis on your private Notion page and brings your notes back. It never sends quantities, values, trades or tax.
+- **Demo mode:** `isa.py demo` builds a made-up portfolio in its own folder with a report; `tools/dashboard.py --demo` shows it.
 - **Backtest:** `isa.py backtest` replays past labels with only the facts public then, and compares the returns that followed with the index.
 - **The dashboard is in git again**, now checked by the safety guard.
 - **Bank, NBFC and housing-finance scoring** (`src/isa/engine/lenders.py`): asset quality, capital, margins, loan growth and returns, valued on return over book. Before, lenders were scored on debt/equity and ROCE like manufacturers. Seven new fact metrics; `/research` collects them.
@@ -37,6 +40,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Sell check** (`src/isa/sellcheck.py`, `isa.py sell-check`): fundamentals (score now vs a year ago, point-in-time), trend, future (thesis conditions and news) and team and governance, each OK / Watch / Concern / No data with reasons, plus tax if sold now. Charts: score history, price vs NIFTY 500, promoter holding and pledge. Used by `/sell-review`, the dashboard and the report; it never changes the label.
 
 ### Changed (setup)
+- `ISA_DB_PATH` is replaced by `ISA_DATA_DIR` (a folder).
 - **Apify and TradingView are add-ons, off by default.** Turn them on under `[thresholds.addons]` in `config/local.toml`.
 - **Your investor profile** moved to git-ignored `CLAUDE.local.md` (see `CLAUDE.local.example.md`). Docs and tests now use made-up companies.
 - The README is a short quickstart; the details are in `docs/GUIDE.md`.

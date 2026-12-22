@@ -168,3 +168,25 @@ Reads Moneycontrol and Screener.in through the Apify actor `fascinating_lentil/i
 - `METRIC` is any evidence key the engine shows (`revenue_cagr_3y`, `roce`, `debt_to_equity`, `promoter_pledge_pct`, …) or a raw fact metric.
 - `OP` is one of `> >= < <=`. Quote it in the shell.
 - When a condition fails, the stock gets a `thesis_broken` trigger.
+
+## The ledger: `data/ledger/`
+
+Your records, as plain files. `ISA_DATA_DIR` picks another folder.
+
+| File | Holds |
+|---|---|
+| `trades.csv`, `holdings.csv`, `corporate-actions.csv` | Trades, holding snapshots per broker and date, splits and bonuses |
+| `securities.csv`, `watchlist.csv`, `thesis.csv` | Names, sectors and ISINs; stocks you watch; thesis conditions |
+| `prices/<SYMBOL>.csv` | Daily prices |
+| `facts/<SYMBOL>.json` | Company figures with source, date and whether they are confirmed |
+| `analysis/<SYMBOL>.json` | Every stored label with its evidence, newest first |
+| `imports.csv`, `research-runs.csv`, `fact-checks.csv`, `external-checks.csv` | What was loaded, researched and checked |
+| `audit.jsonl` | Hash-chained log, one event per line |
+
+**Reading** them in Excel or any editor is fine. **Editing** works too, with care:
+- Leave `id` blank for a row you add. Dates are `YYYY-MM-DD`, and numbers have no commas.
+- Excel changes dates and long trade ids when it saves a CSV. Import those columns as text, or use a text editor.
+- The next command checks every file and stops with the file and record if something is wrong. Nothing is guessed or dropped.
+- Don't edit `audit.jsonl`: `isa.py audit verify` reports the first changed line.
+
+**Backup:** copy the `data/` folder while no command is running.

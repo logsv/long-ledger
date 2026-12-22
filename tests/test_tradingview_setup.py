@@ -149,11 +149,11 @@ class PricesTest(unittest.TestCase):
 class TradingviewCliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["ISA_DB_PATH"] = self.tmp.name + "/t.db"
+        os.environ["ISA_DATA_DIR"] = self.tmp.name + "/ledger"
         self.conn = db()
 
     def tearDown(self):
-        os.environ.pop("ISA_DB_PATH", None)
+        os.environ.pop("ISA_DATA_DIR", None)
         self.tmp.cleanup()
 
     def args(self, **kw):

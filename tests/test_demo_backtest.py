@@ -15,7 +15,7 @@ class DemoTest(unittest.TestCase):
     def test_demo_builds_scores_and_renders(self):
         for today in (date(2026, 11, 14), date(2027, 4, 2)):  # before and after a new financial year
             with tempfile.TemporaryDirectory() as t:
-                c = demo.build(Path(t) / "demo.db", today)
+                c = demo.build(Path(t) / "demo", today)
                 run = service.run(c, cfg(), today, record=False)
                 labels = {s["symbol"]: s["label"] for s in run["signals"]}
                 self.assertEqual(len(labels), 7)
@@ -28,7 +28,7 @@ class DemoTest(unittest.TestCase):
                 c.close()
 
     def test_demo_refuses_to_run_on_its_own_database(self):
-        with mock.patch.object(cli, "db_path", return_value=cli.ROOT / "data" / "demo.db"):
+        with mock.patch.object(cli, "ledger_path", return_value=cli.ROOT / "data" / "demo"):
             with self.assertRaises(cli.ImportError_):
                 cli.cmd_demo(None, cfg(), Namespace())
 

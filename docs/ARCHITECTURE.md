@@ -31,7 +31,7 @@ flowchart LR
   end
   subgraph Core[isa core]
     IN[importers]
-    DB[(SQLite data/isa.db)]
+    DB[(Files in data/ledger)]
     ENG[engine]
     TAX[tax lots]
     PF[portfolio]
@@ -52,7 +52,11 @@ flowchart LR
 
 | Module | Purpose |
 |---|---|
-| `storage/db.py` | SQLite schema (versioned with `PRAGMA user_version`), migrations, security master helpers |
+| `storage/files.py` | The ledger as CSV and JSON files: loads them into an in-memory SQLite database, checks them, and saves changed files on commit (one writer at a time, all or nothing) |
+| `storage/db.py` | Table definitions, migrations, `connect()`, security master helpers |
+| `storage/migrate_files.py` | One-time move from the old SQLite database |
+| `memory.py` | Project memory in Markdown |
+| `notion_export.py` | Allowlist of what `/notion-sync` may send. Uses no network |
 | `importers/broker.py` | Holdings snapshots and delivery trades from Kite, INDmoney and 5paisa JSON or CSV. Intraday and derivative rows are skipped; trade IDs are de-duplicated |
 | `importers/market.py` | Daily prices (including indices) and the sector/industry list |
 | `importers/facts.py` | Fundamental and shareholding facts in long format, checked against a metric catalogue. LLM-extracted facts need a `source_ref` and stay unconfirmed until you approve them |
@@ -69,14 +73,14 @@ flowchart LR
 | `engine/scoring.py` | Composite, label, confidence, "why", sell triggers, thesis checks, signal recording |
 | `tax/` | FIFO lots per account, STCG/LTCG term, loss set-off and carry-forward, per-lot estimates, exemption left |
 | `backtest/` | Replays labels at past dates (point-in-time) and compares the returns that followed with the index |
-| `demo.py` | Made-up portfolio in its own database |
+| `demo.py` | Made-up portfolio in its own folder |
 | `config.py` | Shared defaults from `config/*.toml` plus your own `config/local.toml` |
 | `portfolio/` | Positions across brokers, weights, sector exposure, caps, reconciliation |
 | `report/` | Self-contained HTML (escaped, no scripts, light and dark) |
-| `audit/` | Append-only, SHA-256 hash-chained events; database triggers block UPDATE and DELETE |
+| `audit/` | Append-only, SHA-256 hash-chained events; the code never updates or deletes one, and `audit verify` finds changed lines |
 | `brokers/fivepaisa.py` | 5paisa Xstream client, **read-only**. Endpoint allowlist: GetAccessToken, V3/Holding, V1/TradeBook, V3/NetPositionNetWise, plus V2/historical daily cash-segment candles. Browser login with a one-shot 127.0.0.1 callback that checks `state` |
 | `brokers/keychain.py` | macOS Keychain access through `/usr/bin/security`, for the encryption key and the daily access token |
-| `web/server.py` | Local dashboard server (standard library). Listens on 127.0.0.1 only and checks the Host header. Data views read the database read-only and are cached until **Refresh**. POST actions (refresh, recompute, report, 5paisa sync) need the per-run token and the same Origin, and are audited as `ui_action` |
+| `web/server.py` | Local dashboard server (standard library). Listens on 127.0.0.1 only and checks the Host header. Data views read a read-only copy of the ledger and are cached until **Refresh**. POST actions (refresh, recompute, report, 5paisa sync) need the per-run token and the same Origin, and are audited as `ui_action` |
 | `web/api.py` | JSON views for the dashboard: overview, holdings, trades, lots, quality |
 | `web/static/` | `index.html`, `app.js`, `app.css`, and the vendored Tabulator 6.3.1 (MIT, with checksums in `vendor/tabulator/VERSION`) |
 | `service.py` / `cli.py` | Orchestration and the JSON CLI |
@@ -91,7 +95,7 @@ flowchart LR
 
 Full details are in `.claude/skills/stock-analysis/02-scoring-rubric.md`.
 
-## Database tables
+## Tables (in memory; see DATA_FORMATS.md for the files)
 
 | Table | Contents |
 |---|---|

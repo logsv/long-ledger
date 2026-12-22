@@ -159,7 +159,8 @@ See the [changelog](../CHANGELOG.md) for versions.
 
 ```bash
 cd long-ledger
-python3 tools/isa.py init              # creates data/isa.db (migrates older databases)
+python3 tools/isa.py init              # creates data/ledger
+python3 tools/isa.py migrate-files     # only if you have an older data/isa.db
 python3 -m unittest discover -s tests  # all tests
 python3 tools/security_guards.py       # order tools blocked, secrets ignored
 ```
@@ -222,7 +223,7 @@ Start it from Claude Code with **`/dashboard`** (also `/dashboard status`, `/das
 python3 tools/dashboard.py        # opens http://127.0.0.1:8770 (add --no-browser, --port N)
 ```
 
-A live view of the database in your browser:
+A live view of your ledger in your browser:
 
 | Tab | What it shows |
 |---|---|
@@ -252,33 +253,27 @@ It is built from the Python standard library plus [Tabulator](https://tabulator.
 
 **Safety:**
 - listens on 127.0.0.1 only, and rejects other Host headers
-- data views read the database read-only
+- data views read a read-only copy of the ledger
 - buttons need a per-run token and a same-origin request
 - no order actions exist: the allowed actions are fixed in `server.py`, and `tools/security_guards.py` scans `src/isa/web` for order-endpoint names whenever the folder is present
 
-## Project memory (Notion)
+## Memory and Notion
 
-Long-running projects lose context between sessions, so this one keeps its memory in **one Notion page**, written through Notion's official MCP server (`https://mcp.notion.com/mcp`, in `.mcp.json`).
+Project memory is Markdown in `data/memory/`: status, decisions, open items, lessons, a session log, and notes per stock. Use `/memory` in Claude Code, or:
 
-| Command | What it does |
-|---|---|
-| `/memory setup` | Sign in through `/mcp` (on Notion's own page), then create or link **"Long Ledger: Project Memory"**. The page link is saved in git-ignored `data/notion-memory.json` |
-| `/memory recall` | Summarises current status, recent decisions, open items and the last session's next steps, and flags commits the page doesn't mention yet |
-| `/memory save` | Drafts a session entry from git history and this session's decisions, shows it to you, and writes it only after you approve |
-| `/memory note "..."` | Appends one dated line |
+```bash
+python3 tools/isa.py memory show
+python3 tools/isa.py memory add --kind decision "Keep the ledger in files"
+python3 tools/isa.py memory add --kind stock --symbol DEMOPUMP "Check the new plant in May"
+```
 
-**What goes in, and what never does:**
-- **In:** decisions and reasons, architecture, commands, versions, commits, open items, lessons.
-- **Only after you approve that write:** holdings, quantities, values, trades, tax figures, and analysis or signals for specific stocks. Claude shows the exact text first. Keep such pages private.
-- **Never:** account IDs, client codes, PAN, personal details from statements, keys or tokens.
-
-The full table is in `.claude/skills/memory/SKILL.md`. Claude checks every draft against it before writing.
+**Notion is optional.** After `/memory setup`, `/notion-sync` keeps a readable copy on your private page: a table with one row per stock, a page of evidence for each, and your project memory. Only stocks whose analysis changed are sent. Quantities, values, profit or loss, trades and tax are never included. What you write in the **My notes** column is copied back to the stock's local notes.
 
 ## Slash commands
 
 | Command | What it does |
 |---|---|
-| `/sync` | All three brokers, plus Kite indices and VIX, plus INDmoney classification, into the database |
+| `/sync` | All three brokers, plus Kite indices and VIX, plus INDmoney classification, into the ledger |
 | `/dashboard [start\|status\|stop]` | Local dashboard on http://127.0.0.1:8770: holdings, trades, tax lots with filters, grouping, CSV and buttons |
 | `/portfolio` | Market regime, allocation and limits, labels, risk flags, tax waits |
 | `/report` | Writes the HTML report to `data/reports/` |
@@ -323,7 +318,7 @@ python3 tools/isa.py decision HDFCBANK held --note "reviewed after results"
 python3 tools/isa.py corporate-action suspected    # share-count jumps that look like unrecorded splits or bonuses
 python3 tools/isa.py corporate-action add DEMOPUMP --ex-date 2026-08-24 --kind bonus --ratio 2
 python3 tools/isa.py backtest                      # past labels vs what the price did next
-python3 tools/isa.py demo                          # made-up portfolio in data/demo.db
+python3 tools/isa.py demo                          # made-up portfolio in data/demo
 python3 tools/isa.py audit verify
 ```
 
@@ -364,7 +359,7 @@ src/isa/
                           static UI (index.html, app.js, app.css, vendor/tabulator)
 tools/                    isa.py (CLI), security_guards.py, kite_order_guard.py (read-only check for Kite's `orders` tool); dashboard.py
 tests/                    unit and end-to-end tests (synthetic data only)
-data/                     git-ignored: isa.db, imports/, reports/
+data/                     git-ignored: ledger/ (CSV and JSON), memory/ (Markdown), imports/, reports/, backups/
 ```
 
 How the pieces fit is described in [docs/ARCHITECTURE.md](ARCHITECTURE.md).

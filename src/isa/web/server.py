@@ -3,7 +3,7 @@
 Security:
 - Listens on the loopback address 127.0.0.1 only (never all interfaces) and rejects other Host headers
   (protects against DNS-rebinding pages in your browser).
-- Data endpoints open SQLite read-only.
+- Data endpoints read a read-only copy of the ledger.
 - Actions (POST) need the per-run token embedded in the page and a matching
   Origin, so other websites can't trigger them.
 - No order endpoints exist. Actions: refresh, recompute, report, fivepaisa_sync.
@@ -25,9 +25,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .. import audit, charts, sellcheck, service
-from ..config import ROOT, Config, db_path, load_dotenv
+from ..config import ROOT, Config, ledger_path, load_dotenv
 from ..report import render
 from ..storage.db import connect
+from ..storage.files import signature
 from . import api
 
 HOST = "127.0.0.1"
@@ -40,19 +41,32 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 
 class Dashboard:
     def __init__(self, database: Path | None = None, config: Config | None = None):
-        self.db = Path(database or db_path())
+        self.db = Path(database or ledger_path())
         self.cfg = config or Config.load()
         self.token = secrets.token_urlsafe(24)
         self._lock = threading.Lock()
         self._run: dict | None = None
         self.computed_at: str | None = None
-        conn = connect(self.db)  # create / migrate once, read-write
-        conn.close()
+        self._copy: tuple[str, bytes] | None = None
+        self._copy_lock = threading.Lock()
+        connect(self.db).close()  # create the ledger on first use
 
     # ---- data ----------------------------------------------------------------
     def ro(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True, check_same_thread=False)
+        """A private, read-only copy of the ledger. Files are read again only after one of them changed."""
+        with self._copy_lock:
+            sig = signature(self.db)
+            if self._copy is None or self._copy[0] != sig:
+                loaded = connect(self.db, read_only=True)
+                try:
+                    self._copy = (sig, loaded.serialize())
+                finally:
+                    loaded.close()
+            data = self._copy[1]
+        conn = sqlite3.connect(":memory:", check_same_thread=False)
+        conn.deserialize(data)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA query_only = ON")
         return conn
 
     def run(self, refresh: bool = False) -> dict:

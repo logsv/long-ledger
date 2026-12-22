@@ -48,9 +48,9 @@ Run `python3 tools/isa.py research-targets [--only new|incomplete|stale] [--top 
 - Each target comes with its symbol, name, ISIN, `rank` by weight, `buckets`, `reasons` (why it is in that bucket), what is stored (`data`, including `last_attempt`), and the accepted metric list.
 - For `stale` targets, tell the researcher what is newer than `data.latest_annual_period` / `data.latest_shareholding_quarter`, so it fetches only the new documents.
 - For `incomplete` targets, pass the `reasons` (for example the last failure note), so the researcher tries another page or document instead of repeating the same attempt.
-- A name that matches one stock in the database resolves to its symbol.
+- A name that matches one stock in the ledger resolves to its symbol.
 - **`unresolved`:** a name that is too vague or matches several stocks. Show the candidates and ask the user which one they meant. Never guess.
-- **`match: "new"`:** a company that isn't in the database, so `symbol` is null. The researcher must identify its NSE symbol and ISIN from the company's own site.
+- **`match: "new"`:** a company that isn't in the ledger, so `symbol` is null. The researcher must identify its NSE symbol and ISIN from the company's own site.
 
 ## Step 2: Research, about 4 companies at a time in parallel
 For each target, dispatch `company-researcher` with:

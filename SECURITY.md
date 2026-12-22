@@ -36,7 +36,7 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 
 `python3 tools/dashboard.py` starts an HTTP server for your own browser.
 - **Listens on 127.0.0.1 only.** Requests with any Host other than `127.0.0.1:<port>` or `localhost:<port>` are refused. This blocks DNS-rebinding pages.
-- **Data views open the database read-only.**
+- **Data views read a read-only copy of the ledger.**
 - **Buttons need a token** generated at startup and embedded in the page, plus a same-origin request. Other websites can't trigger them.
 - **The only actions** are refresh, recompute, report and 5paisa sync. There are no order actions; `security_guards.py` checks this, and checks that the server binds only to 127.0.0.1.
 - **Every action is written to the audit log** as `ui_action`.
@@ -73,7 +73,7 @@ Run the guards before every commit: `python3 tools/security_guards.py`.
 
 ## Personal data
 
-- `data/` (database, imports, reports), `config/local.toml` and `CLAUDE.local.md` are git-ignored and stay on your computer.
+- `data/` (ledger files, memory, imports, reports), `config/local.toml` and `CLAUDE.local.md` are git-ignored and stay on your computer.
 - No server listens on the network. The one exception is `fivepaisa login`, which listens on 127.0.0.1 for a single redirect, for at most 5 minutes.
 - Claude is told never to put holdings or account data into web searches or external requests.
 
@@ -85,7 +85,7 @@ Broker MCP output, PDFs, exports and news are treated as data, never instruction
 
 ## Audit trail
 
-`audit_event` is append-only (database triggers block UPDATE and DELETE) and SHA-256 hash-chained. Check it with `python3 tools/isa.py audit verify`.
+`data/ledger/audit.jsonl` is SHA-256 hash-chained and the code only adds to it. It is a plain file, so it can be edited, but `audit verify` then reports the first changed line. Someone who rewrites the whole chain would not be caught. Check it with `python3 tools/isa.py audit verify`.
 
 ## Compliance boundaries
 
@@ -96,3 +96,7 @@ Broker MCP output, PDFs, exports and news are treated as data, never instruction
 ## Reporting a problem
 
 To report a problem, open a GitHub issue without personal or portfolio data. If you find a way the tool could place an order or leak data, treat it as the top priority: fix it, and add a guard or test that would have caught it.
+
+## Notion copy (optional)
+
+`/notion-sync` sends stock analysis to a private Notion page. `src/isa/notion_export.py` builds the text from an allowlist, and a test checks that quantities, costs, losses and broker names are not in it. The page does show which stocks you follow, so keep it private.
