@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from . import lenders
 from .base import BlockResult, Data, Evidence, median, percentile_rank
 
 PCT_CUTS = ((20, 2.0), (40, 1.0), (60, 0.0), (80, -1.0))
@@ -58,6 +59,9 @@ def _history(d: Data, symbol: str, years: int) -> dict[str, list[float]]:
 
 
 def _peers(d: Data, symbol: str) -> list[str]:
+    if lenders.is_lender(d, symbol):  # lenders compare with every other lender
+        return [x[0] for x in d.conn.execute("SELECT symbol FROM security WHERE symbol != ? AND is_index = 0", (symbol,))
+                if lenders.is_lender(d, x[0])]
     r = d.conn.execute("SELECT industry, sector FROM security WHERE symbol = ?", (symbol,)).fetchone()
     if not r:
         return []
@@ -129,6 +133,9 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
         return b
     price, price_date = lp
     cur = current_multiples(d, symbol, price)
+    lender = lenders.is_lender(d, symbol)
+    if lender:
+        cur["ev_ebitda"] = None  # deposits and borrowings are not enterprise debt
     hist = _history(d, symbol, int(cfg["pe_history_years"]))
     names = {"pe": "P/E", "pb": "P/B", "ev_ebitda": "EV/EBITDA"}
     for k in ("pe", "pb", "ev_ebitda"):
@@ -173,7 +180,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
             pts = 1.0 if peg < 1 else -1.0 if peg > 2 else 0.0
             b.evidence.append(Evidence("peg", round(peg, 2), pts, f"PEG {peg:.2f} (EPS growth {eps_g:.1f}%)", price_date))
 
-    iv = intrinsic_range(d, symbol, cfg)
+    iv = (lenders.intrinsic_range if lender else intrinsic_range)(d, symbol, cfg)
     if iv:
         b.extra["intrinsic_value"] = iv
         if "base" in iv:

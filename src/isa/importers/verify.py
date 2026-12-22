@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 
 from ..audit import append, now_utc
 from ..storage.db import normalize_symbol
-from .facts import FLAG_METRICS, METRICS, PCT_METRICS, check_facts, confirm_facts
+from .facts import FLAG_METRICS, METRICS, PCT_METRICS, SIGNED_PCT_METRICS, check_facts, confirm_facts
 
 ROOT = Path(__file__).resolve().parents[3]
 _URL = re.compile(r"https?://[^\s,;)\]]+", re.IGNORECASE)
@@ -102,7 +102,7 @@ def verify_targets(conn: sqlite3.Connection, symbol: str | None = None,
 def _tolerance(metric: str, value: float, vcfg: dict) -> float:
     if metric in FLAG_METRICS:
         return 0.0
-    if metric in PCT_METRICS:
+    if metric in PCT_METRICS or metric in SIGNED_PCT_METRICS:
         return float(vcfg["pct_points_tolerance"])
     return max(float(vcfg["rel_tolerance"]) * abs(value), float(vcfg["abs_tolerance"]))
 

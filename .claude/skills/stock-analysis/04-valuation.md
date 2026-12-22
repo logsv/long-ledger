@@ -30,4 +30,6 @@ At least 3 history points are needed.
 - Score: price below low +2; below base +1; up to high 0; up to 1.3× high −1; above that −2.
 - Negative free cash flow or an unknown debt figure means no DCF. Net debt above the base value of the business scores −2.
 
+**Lenders: return over book value.** Fair P/B = (ROE − growth) ÷ (required return − growth), with the average ROE of the last 3 years (capped at 20%), 5% growth and a 12% required return (±1% for the range). It replaces the DCF; peers are all other lenders.
+
 All assumptions are in `config/valuation.toml` and appear in the JSON. Always show them with the range.

@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Bank, NBFC and housing-finance scoring** (`src/isa/engine/lenders.py`): asset quality, capital, margins, loan growth and returns, valued on return over book. Before, lenders were scored on debt/equity and ROCE like manufacturers. Seven new fact metrics; `/research` collects them.
 - **Loss set-off and carry-forward** (s.108 and s.111) in tax estimates. List earlier years' losses in `config/local.toml`. Loss-making lots show the tax they would save, and lots sold together share one exemption.
 - **Your own settings** go in git-ignored `config/local.toml`, laid over the shared defaults (see `config/local.example.toml`). Unknown names are errors.
 - **Evidence gate for positive labels:** BUY and ACCUMULATE now need fundamentals, governance and valuation data (`[evidence_gate]` in `config/weights.toml`). Otherwise the label is HOLD, with a note naming the missing blocks. TRIM and SELL are not gated.

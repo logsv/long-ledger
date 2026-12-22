@@ -37,6 +37,9 @@ def _growth(d: Data, symbol: str, metric: str, label: str) -> Evidence | None:
 
 
 def evaluate(d: Data, symbol: str) -> BlockResult:
+    from . import lenders
+    if lenders.is_lender(d, symbol):
+        return lenders.fundamentals(d, symbol)
     b = BlockResult("fundamentals", expected=12)
     ev = b.evidence
 

@@ -112,6 +112,7 @@ Run `python3 tools/isa.py metrics` for the full catalogue:
 
 | Group | Metrics |
 |---|---|
+| Lenders (annual) | `advances`, `gnpa_pct`, `nnpa_pct`, `car_pct`, `nim_pct`, `roa_pct`, `cost_to_income_pct` |
 | Annual financials | `revenue`, `ebitda`, `ebit`, `pat`, `eps`, `total_equity`, `total_debt`, `cash`, `interest_expense`, `cfo`, `capex` (positive), `dividend_per_share`, `shares_outstanding` |
 | Working capital | `receivable_days`, `inventory_days`, `payable_days` |
 | Governance | `rpt_pct_revenue`, `auditor_qualified`, `auditor_resigned` |
