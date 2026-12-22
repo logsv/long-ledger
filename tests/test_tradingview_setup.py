@@ -14,7 +14,7 @@ from argparse import Namespace
 from datetime import datetime, time
 from pathlib import Path
 
-from fixtures import cfg, db
+from fixtures import cfg_with_addons as cfg, db
 from isa import cli
 from isa.brokers import fivepaisa as fp
 from isa.brokers.fivepaisa import IST
@@ -194,7 +194,7 @@ class SetupTest(unittest.TestCase):
 
     def test_status_lists_what_is_missing_without_values(self):
         res = cli.cmd_setup_status(None, cfg(), Namespace(), store=MemoryStore())
-        self.assertEqual(res["ready"], {"apify": False, "fivepaisa": False})
+        self.assertEqual(res["ready"], {"apify": False, "tradingview": False, "fivepaisa": False})
         self.assertEqual(res["run_in_your_terminal"],
                          ["python3 tools/isa.py apify-token set", "python3 tools/isa.py fivepaisa setup"])
 

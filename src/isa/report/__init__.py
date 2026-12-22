@@ -214,6 +214,11 @@ SC_COLS = [("P/E", "pe", "x"), ("P/B", "pb", "x"), ("Div. yield", "dividend_yiel
            ("Rev. growth", "revenue_cagr", "%"), ("EPS growth", "eps_cagr", "%"),
            ("Debt/eq.", "debt_to_equity", "x"), ("Int. cover", "interest_coverage", "x"), ("Promoter", "promoter", "%")]
 
+SC_LENDER_COLS = [("P/E", "pe", "x"), ("P/B", "pb", "x"), ("Div. yield", "dividend_yield", "%"),
+                  ("ROE", "roe", "%"), ("ROA", "roa", "%"), ("Net int. margin", "nim", "%"),
+                  ("Loan growth", "advances_cagr", "%"), ("EPS growth", "eps_cagr", "%"),
+                  ("Gross bad loans", "gnpa", "%"), ("Capital adequacy", "car", "%"), ("Promoter", "promoter", "%")]
+
 
 def _scorecard_table(holdings: list[dict], run: dict) -> str:
     """Long-investor scorecard: one compact line per stock with company data."""
@@ -226,8 +231,19 @@ def _scorecard_table(holdings: list[dict], run: dict) -> str:
             "left out; run <code>/research</code> to fill them.</p>")
     if not rows:
         return head + "<p class='muted'>No stock has enough company data yet.</p>"
-    out = [head, "<div class='wrap'><table class='sc'><tr><th>Stock</th><th class='num'>Return/yr</th>"
-           + "".join(f"<th class='num'>{escape(t)}</th>" for t, _, _ in SC_COLS) + "</tr>"]
+    lenders = [(h, c) for h, c in rows if c.get("lender")]
+    others = [(h, c) for h, c in rows if not c.get("lender")]
+    out = [head]
+    if others:
+        out.append(_scorecard_rows(others, SC_COLS))
+    if lenders:
+        out.append("<h3>Banks and NBFCs</h3>" + _scorecard_rows(lenders, SC_LENDER_COLS))
+    return "".join(out)
+
+
+def _scorecard_rows(rows: list[tuple[dict, dict]], cols: list[tuple[str, str, str]]) -> str:
+    out = ["<div class='wrap'><table class='sc'><tr><th>Stock</th><th class='num'>Return/yr</th>"
+           + "".join(f"<th class='num'>{escape(t)}</th>" for t, _, _ in cols) + "</tr>"]
     for h, c in rows:
         m = {x["key"]: x for g in c["groups"] for x in g["metrics"]}
         yr = c.get("your_return") or {}
@@ -235,7 +251,7 @@ def _scorecard_table(holdings: list[dict], run: dict) -> str:
         ret = "–" if v is None else (f"{v:+.1f}%" + ("" if yr.get("value") is not None else "*")
                                      + (" est." if yr.get("estimated") else ""))
         cells = []
-        for _, key, kind in SC_COLS:
+        for _, key, kind in cols:
             x = m[key]
             txt = "–" if x["value"] is None else (f"{x['value']:.1f}x" if kind == "x" else f"{x['value']:.1f}%")
             cells.append(f"<td class='num {escape(x['tone'])}' title='{escape(x['text'])}'>{escape(txt)}</td>")

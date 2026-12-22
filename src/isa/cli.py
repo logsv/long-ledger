@@ -510,6 +510,38 @@ def cmd_sell_check(conn, cfg, args):
             "ltcg_exemption_remaining": run["tax"]["ltcg_exemption_remaining"]}
 
 
+def cmd_demo(conn, cfg, args):
+    """Build a made-up portfolio in its own database and write its report. Your data is not touched."""
+    from . import charts, demo, sellcheck
+    path = ROOT / "data" / "demo.db"
+    if db_path().resolve() == path.resolve():
+        raise ImportError_("ISA_DB_PATH points at the demo database: unset it first")
+    c = demo.build(path)
+    try:
+        run = service.run(c, cfg, date.today(), record=True)
+        out = ROOT / "data" / "reports" / "demo.html"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        as_of = date.fromisoformat(run["as_of"])
+        out.write_text(render(run, charts.portfolio_charts(c, run, cfg.thresholds, as_of),
+                              sell=charts.sell_review_table(sellcheck.sell_candidates(c, cfg, run, as_of))), encoding="utf-8")
+    finally:
+        c.close()
+    return {"note": "every company, price and trade here is made up", "database": str(path), "report": str(out),
+            "labels": {s["symbol"]: s["label"] for s in run["signals"]},
+            "next": ["python3 tools/dashboard.py --demo",
+                     "ISA_DB_PATH=data/demo.db python3 tools/isa.py analyze DEMOPUMP"]}
+
+
+def cmd_backtest(conn, cfg, args):
+    """Replay past labels and compare what followed with the index."""
+    from . import backtest
+    res = backtest.run(conn, cfg, date.fromisoformat(args.start) if args.start else None,
+                       date.fromisoformat(args.end) if args.end else None, args.step_months, args.horizon_days)
+    if not args.rows:
+        res.pop("rows", None)
+    return res
+
+
 def cmd_tax(conn, cfg, args):
     book = build_lots(conn, cfg.tax)
     from .portfolio import latest_prices
@@ -638,6 +670,13 @@ def _keychain():
     return Keychain(os.environ.get("KEYCHAIN_SERVICE") or SERVICE)
 
 
+def _addon_off(cfg, name: str) -> dict | None:
+    if cfg.thresholds["addons"].get(name):
+        return None
+    return {"error": f"the {name} add-on is off. To use it, read the note above [addons] in config/thresholds.toml,"
+                     f" then set {name} = true under [thresholds.addons] in config/local.toml", "addon": name}
+
+
 def _apify_settings(cfg) -> dict:
     settings = cfg.thresholds.get("apify_fundamentals")
     if not settings:
@@ -663,6 +702,8 @@ def cmd_apify_fundamentals(conn, cfg, args, store=None, opener=None, today=None)
     """
     from datetime import datetime
     from .importers import apify_fundamentals as af
+    if off := _addon_off(cfg, "apify_fundamentals"):
+        return off
     settings = _apify_settings(cfg)
     symbols = list(dict.fromkeys(normalize_symbol(s) for s in args.symbols)) or _universe(conn, cfg)
     if args.top:
@@ -716,8 +757,9 @@ def cmd_setup_status(conn, cfg, args, store=None):
     logged_in = None
     if all(settings.values()) and enc:
         logged_in = fp.FivePaisaClient(fp.Settings.from_env(), store).token_status().get("logged_in", False)
+    addons = dict(cfg.thresholds["addons"])
     todo = []
-    if not apify:
+    if any(addons.values()) and not apify:
         todo.append("python3 tools/isa.py apify-token set")
     if not (all(settings.values()) and enc):
         todo.append("python3 tools/isa.py fivepaisa setup")
@@ -725,8 +767,10 @@ def cmd_setup_status(conn, cfg, args, store=None):
         todo.append("python3 tools/isa.py fivepaisa login")
     return {
         "apify": {"token_in_keychain": apify, "used_by": ["apify-fundamentals", "tradingview"]},
+        "addons": addons,
         "fivepaisa": {"settings_present": settings, "encryption_key_in_keychain": enc, "logged_in": logged_in},
-        "ready": {"apify": apify, "fivepaisa": bool(logged_in)},
+        "ready": {"apify": apify and addons["apify_fundamentals"], "tradingview": apify and addons["tradingview"],
+                  "fivepaisa": bool(logged_in)},
         "run_in_your_terminal": todo,
     }
 
@@ -737,6 +781,8 @@ def cmd_tradingview(conn, cfg, args, store=None, opener=None, now=None):
     from .brokers.fivepaisa import IST
     from .importers import apify_fundamentals as af
     from .importers import tradingview as tv
+    if off := _addon_off(cfg, "tradingview"):
+        return off
     settings = cfg.thresholds.get("tradingview")
     if not settings:
         raise ValueError("config/thresholds.toml has no [tradingview] section")
@@ -883,6 +929,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("add", "remove", "list"))
     s.add_argument("symbol", nargs="?")
     s.add_argument("--note")
+    sub.add_parser("demo", help="made-up portfolio in data/demo.db with a report, to try the tool")
+    s = sub.add_parser("backtest", help="replay past labels and compare the returns that followed with the index")
+    s.add_argument("--start", help="first label date, YYYY-MM-DD (default: 300 days into the index history)")
+    s.add_argument("--end", help="last price date to use")
+    s.add_argument("--step-months", type=int, default=3)
+    s.add_argument("--horizon-days", type=int, default=182)
+    s.add_argument("--rows", action="store_true", help="include every signal")
     s = sub.add_parser("corporate-action", help="splits and bonuses: add, list, remove, or list suspected unrecorded ones")
     s.add_argument("action", choices=("add", "list", "remove", "suspected"))
     s.add_argument("symbol", nargs="?")
@@ -952,6 +1005,8 @@ def build_parser() -> argparse.ArgumentParser:
 def _validate(args, p: argparse.ArgumentParser) -> None:
     if args.cmd == "watch" and args.action in ("add", "remove") and not args.symbol:
         p.error("watch add/remove needs a symbol")
+    if args.cmd == "backtest" and (args.step_months < 1 or args.horizon_days < 1):
+        p.error("backtest: --step-months and --horizon-days must be at least 1")
     if args.cmd == "corporate-action":
         if args.action == "add" and None in (args.symbol, args.ex_date, args.kind, args.ratio):
             p.error("corporate-action add SYMBOL --ex-date YYYY-MM-DD --kind split|bonus --ratio N")

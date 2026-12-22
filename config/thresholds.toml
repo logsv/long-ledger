@@ -47,6 +47,14 @@ volume_spike = 2.0          # flag if 20-day volume is 2x the 100-day average
 # are confirmed automatically. Set false to confirm every document yourself.
 auto_confirm_checked = true
 
+[addons]
+# Optional data sources, off by default. Both run third-party Apify actors, need your own
+# Apify token, and send the symbols you ask about to Apify. Moneycontrol's and Screener.in's
+# terms forbid automated collection: read them and decide for yourself before turning this on
+# in config/local.toml ([thresholds.addons]).
+apify_fundamentals = false
+tradingview = false
+
 [apify_fundamentals]
 # Third-party fundamentals from Moneycontrol and Screener.in through one Apify
 # actor (fascinating_lentil/india-stock-fundamentals-scraper; CLAUDE.md rule 4

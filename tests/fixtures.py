@@ -24,6 +24,12 @@ def cfg() -> Config:
     return Config.load()
 
 
+def cfg_with_addons() -> Config:
+    c = cfg()
+    c.thresholds["addons"].update(apify_fundamentals=True, tradingview=True)
+    return c
+
+
 def db():
     conn = connect(":memory:")
     _OPEN.append(conn)  # closed at exit instead of warning at garbage collection
