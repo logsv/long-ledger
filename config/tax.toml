@@ -1,8 +1,20 @@
 # Listed equity shares with STT paid. Verified 2026-11-14 on incometaxindia.gov.in.
-# Loss set-off, grandfathering and STT are NOT modelled (not yet verified).
+# Grandfathering (31 Jan 2018), STT, surcharge and cess are NOT modelled.
 act = "Income-tax Act, 2025"
 long_term_after_months = 12      # long-term if held MORE than 12 months
 fy_start_month = 4               # financial year starts 1 April
+# Your unused losses from earlier years go in config/local.toml under [tax].
+brought_forward_losses = []
+
+[set_off]
+# s.108(2): a short-term loss is set off against any capital gain, a long-term loss only
+# against long-term gains. s.111: the same rule for losses carried forward, for 8 tax years.
+# The statute text was read on 2026-12-22 from the reproductions below, because the official
+# site refuses automated reading. Check it against the official pages before filing.
+section = "108, 111"
+carry_forward_years = 8
+source = "https://www.incometaxindia.gov.in/w/section-111-102"
+read_from = ["https://eztax.in/income-tax-act-2025/section-108", "https://eztax.in/income-tax-act-2025/section-111"]
 
 [stcg]
 section = "196"

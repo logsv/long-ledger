@@ -499,7 +499,7 @@ def cmd_sell_check(conn, cfg, args):
     run = service.run(conn, cfg, as_of, record=False)
     if args.symbols:
         want = {normalize_symbol(x) for x in args.symbols}
-        checks = [sellcheck.check(conn, cfg, s, as_of, run["tax"]["lots"]) for s in run["signals"] if s["symbol"] in want]
+        checks = [sellcheck.check(conn, cfg, s, as_of, run["tax"]["lots"], run["tax"]["this_year"]) for s in run["signals"] if s["symbol"] in want]
         missing = sorted(want - {c["symbol"] for c in checks})
     else:
         checks, missing = sellcheck.sell_candidates(conn, cfg, run, as_of), []
@@ -969,7 +969,11 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     _validate(args, p)
     load_dotenv()
-    cfg = Config.load()
+    try:
+        cfg = Config.load()
+    except ValueError as exc:  # includes TOML syntax errors
+        _print({"error": f"settings: {exc}"})
+        return 2
     conn = connect(db_path())
     try:
         handler = globals()["cmd_" + args.cmd.replace("-", "_")]

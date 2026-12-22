@@ -11,6 +11,23 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
 
 
+def local_path() -> Path:
+    """Your own settings (git-ignored), laid over the shared defaults in config/*.toml."""
+    return Path(os.environ.get("ISA_LOCAL_CONFIG") or CONFIG_DIR / "local.toml")
+
+
+def _overlay(base: dict, extra: dict, where: str) -> dict:
+    """Merge extra into base. Unknown keys are errors, so a typo never passes silently."""
+    out = dict(base)
+    for k, v in extra.items():
+        if k not in base:
+            raise ValueError(f"{local_path().name}: unknown setting {where}.{k}")
+        if isinstance(base[k], dict) != isinstance(v, dict):
+            raise ValueError(f"{local_path().name}: {where}.{k} has the wrong type")
+        out[k] = _overlay(base[k], v, f"{where}.{k}") if isinstance(v, dict) else v
+    return out
+
+
 def _load(name: str, config_dir: Path) -> dict:
     with open(config_dir / f"{name}.toml", "rb") as fh:
         return tomllib.load(fh)
@@ -25,13 +42,14 @@ class Config:
 
     @classmethod
     def load(cls, config_dir: Path | None = None) -> "Config":
+        """Shared defaults plus config/local.toml. An explicit config_dir is used as it is."""
         d = Path(config_dir) if config_dir else CONFIG_DIR
-        return cls(
-            weights=_load("weights", d),
-            thresholds=_load("thresholds", d),
-            valuation=_load("valuation", d),
-            tax=_load("tax", d),
-        )
+        parts = {n: _load(n, d) for n in ("weights", "thresholds", "valuation", "tax")}
+        local = local_path()
+        if config_dir is None and local.is_file():
+            with open(local, "rb") as fh:
+                parts = _overlay(parts, tomllib.load(fh), "config")
+        return cls(**parts)
 
 
 def load_dotenv(path: Path | None = None) -> None:

@@ -9,6 +9,10 @@ creds.json
 *token*.json
 *.kdbx
 
+# Your own settings and investor profile
+config/local.toml
+CLAUDE.local.md
+
 # Local data and caches (private, never redistributed)
 data/*
 !data/.gitkeep

@@ -5,7 +5,7 @@ from fixtures import cfg, db
 from isa.importers.broker import import_holdings, import_trades
 from isa.importers.market import import_prices, import_securities
 from isa.portfolio import portfolio_view
-from isa.tax import build_lots, first_long_term_date, tax_view
+from isa.tax import build_lots, first_long_term_date, tax_if_sold, tax_view, year_tax
 
 
 def trade(sym, side, qty, price, d, tid):
@@ -67,6 +67,68 @@ class TaxTest(unittest.TestCase):
         self.assertEqual(new["est_tax_if_sold"], 20000 * 0.20)
         old = next(l for l in view["lots"] if l["symbol"] == "OLD")
         self.assertEqual(old["est_tax_if_sold"], round((55000 - 75000 if 55000 > 75000 else 0) * 0.125, 2))
+
+
+    def test_year_tax_set_off_rules(self):
+        t = lambda *a: year_tax(*a, self.cfg.tax)  # noqa: E731
+        self.assertEqual(t(100000, -80000, 0, 0)["tax"], 20000)       # long loss never reduces short gains
+        self.assertEqual(t(100000, -80000, 0, 0)["long_loss_left"], 80000)
+        r = t(-50000, 200000, 0, 0)                                   # short loss reduces long gains
+        self.assertEqual((r["ltcg_after_set_off"], r["tax"]), (150000, 25000 * 0.125))
+        r = t(60000, 200000, 100000, 0)                               # brought-forward short: short gains first
+        self.assertEqual((r["taxable_stcg"], r["ltcg_after_set_off"], r["short_loss_left"]), (0, 160000, 0))
+        r = t(60000, 100000, 0, 300000)                               # brought-forward long: long gains only
+        self.assertEqual((r["taxable_stcg"], r["ltcg_after_set_off"], r["long_loss_left"]), (60000, 0, 200000))
+
+    def _view(self, losses=(), today=date(2026, 11, 14)):
+        conn = db()
+        import_trades(conn, [
+            trade("GAIN", "buy", 100, 100, "2026-04-10", "1"),
+            trade("GAIN", "sell", 100, 1100, "2026-05-01", "2"),   # STCG 1,00,000 realised this FY
+            trade("DOWN", "buy", 100, 500, "2026-06-01", "3"),
+        ], "kite")
+        tax_cfg = {**self.cfg.tax, "brought_forward_losses": list(losses)}
+        return tax_view(build_lots(conn, tax_cfg), {"DOWN": 300.0}, today, tax_cfg, 30)
+
+    def test_loss_lot_shows_tax_saved(self):
+        v = self._view()
+        self.assertEqual(v["this_year"]["tax"], 20000)
+        self.assertEqual(v["lots"][0]["est_tax_if_sold"], 0.0)
+        self.assertEqual(v["lots"][0]["tax_saved_if_sold"], 4000)  # 20,000 loss at 20%
+
+    def test_brought_forward_losses_and_expiry(self):
+        v = self._view([{"year": "2018-19", "short_term": 30000}, {"year": "2017-18", "short_term": 50000}])
+        self.assertEqual(v["this_year"]["taxable_stcg"], 70000)  # FY2018-19 is the 8th year back: usable
+        self.assertEqual([e["year"] for e in v["this_year"]["brought_forward"]["expired"]], ["2017-18"])
+        for bad in ({"year": "2026-27", "short_term": 1}, {"year": "2024-25", "short_term": -1}):
+            with self.assertRaises(ValueError):
+                self._view([bad])
+
+    def test_lots_sold_together_share_one_exemption(self):
+        v = self._view()
+        lots = [{"unrealised_gain": 125000, "term_if_sold_today": "LTCG"}] * 2
+        self.assertEqual(tax_if_sold(lots[:1], v["this_year"], self.cfg.tax), 0)
+        self.assertEqual(tax_if_sold(lots, v["this_year"], self.cfg.tax), 125000 * 0.125)
+
+    def test_local_config_overlay(self):
+        import os
+        import tempfile
+        from isa.config import Config
+        old = os.environ["ISA_LOCAL_CONFIG"]
+        with tempfile.TemporaryDirectory() as t:
+            os.environ["ISA_LOCAL_CONFIG"] = p = t + "/local.toml"
+            try:
+                with open(p, "w") as fh:
+                    fh.write("[thresholds.portfolio]\nmax_stock_weight = 0.07\n")
+                c = Config.load()
+                self.assertEqual(c.thresholds["portfolio"]["max_stock_weight"], 0.07)
+                self.assertEqual(c.thresholds["portfolio"]["max_sector_weight"], 0.25)
+                with open(p, "w") as fh:
+                    fh.write("[thresholds.portfolio]\nmax_stok_weight = 0.07\n")
+                with self.assertRaises(ValueError):
+                    Config.load()
+            finally:
+                os.environ["ISA_LOCAL_CONFIG"] = old
 
 
 class PortfolioTest(unittest.TestCase):

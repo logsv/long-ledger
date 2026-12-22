@@ -1,8 +1,8 @@
 """FIFO tax lots and STCG/LTCG view for listed equity (STT paid).
 
-Rules come from config/tax.toml (Income-tax Act, 2025, s.196 / s.198).
-Not modelled: loss set-off and carry-forward, 31 Jan 2018 grandfathering,
-STT, surcharge and cess. Figures are gross estimates, not tax advice.
+Rules come from config/tax.toml (Income-tax Act, 2025, s.196 / s.198; loss
+set-off and carry-forward under s.108 / s.111).
+Not modelled: 31 Jan 2018 grandfathering, STT, surcharge and cess. Figures are gross estimates, not tax advice.
 """
 
 from __future__ import annotations
@@ -217,11 +217,79 @@ def build_lots(conn: sqlite3.Connection, tax_cfg: dict, symbol: str | None = Non
     return book
 
 
-def ltcg_used_this_fy(book: LotBook, today: date, tax_cfg: dict) -> float:
+def _brought_forward(today: date, tax_cfg: dict) -> tuple[float, float, list[dict]]:
+    """Usable (short, long) losses from earlier years, and the entries too old to use."""
+    this_year = fy_start(today, int(tax_cfg["fy_start_month"])).year
+    limit = int(tax_cfg["set_off"]["carry_forward_years"])
+    short = long = 0.0
+    expired = []
+    for e in tax_cfg.get("brought_forward_losses") or []:
+        st, lt = float(e.get("short_term", 0)), float(e.get("long_term", 0))
+        if st < 0 or lt < 0:
+            raise ValueError("brought_forward_losses: write losses as positive amounts")
+        age = this_year - int(str(e["year"])[:4])
+        if age < 1:
+            raise ValueError(f"brought_forward_losses: {e['year']} is not an earlier financial year")
+        if age > limit:
+            expired.append(dict(e))
+            continue
+        short, long = short + st, long + lt
+    return short, long, expired
+
+
+def year_tax(short: float, long: float, bf_short: float, bf_long: float, tax_cfg: dict) -> dict:
+    """Tax on one year's net short- and long-term results after set-off.
+
+    A short-term loss may reduce any gain, a long-term loss only long-term gains.
+    This year's losses go first, then losses brought forward. Short-term losses are
+    used against short-term gains first, which are taxed at the higher rate.
+    """
+    if short < 0 < long:
+        use = min(-short, long)
+        short, long = short + use, long - use
+    use = min(bf_long, max(long, 0.0))
+    long, bf_long = long - use, bf_long - use
+    use = min(bf_short, max(short, 0.0))
+    short, bf_short = short - use, bf_short - use
+    use = min(bf_short, max(long, 0.0))
+    long, bf_short = long - use, bf_short - use
+    exemption = float(tax_cfg["ltcg"]["annual_exemption"])
+    st, lt = max(short, 0.0), max(long, 0.0)
+    return {"taxable_stcg": round(st, 2), "ltcg_after_set_off": round(lt, 2),
+            "exemption_used": round(min(lt, exemption), 2),
+            "tax": round(st * float(tax_cfg["stcg"]["rate"]) + max(lt - exemption, 0.0) * float(tax_cfg["ltcg"]["rate"]), 2),
+            "short_loss_left": round(bf_short + max(-short, 0.0), 2),
+            "long_loss_left": round(bf_long + max(-long, 0.0), 2)}
+
+
+def realised_this_fy(book: LotBook, today: date, tax_cfg: dict) -> tuple[float, float, float]:
+    """(short, long, part with an unknown term). Unknown terms take the worse side:
+    a gain counts as short-term, a loss as long-term."""
     start = fy_start(today, int(tax_cfg["fy_start_month"])).isoformat()
-    total = sum(r.gain for r in book.realised if r.term == "LTCG" and r.sell_date >= start
-                and r.sell_date <= today.isoformat())
-    return max(total, 0.0)
+    short = long = unknown = 0.0
+    for r in book.realised:
+        if not start <= r.sell_date <= today.isoformat():
+            continue
+        if r.term == "unknown":
+            unknown += r.gain
+        if r.term == "STCG" or (r.term == "unknown" and r.gain > 0):
+            short += r.gain
+        else:
+            long += r.gain
+    return short, long, unknown
+
+
+def tax_if_sold(lots: list[dict], year: dict, tax_cfg: dict) -> float:
+    """Extra tax this year if all these lots were sold now, together. Negative = tax saved."""
+    short, long = year["realised_short"], year["realised_long"]
+    for l in lots:
+        g = l.get("unrealised_gain") or 0.0
+        if l["term_if_sold_today"] == "STCG" or (l["term_if_sold_today"] == "unknown" and g > 0):
+            short += g
+        else:
+            long += g
+    bf = year["brought_forward"]
+    return round(year_tax(short, long, bf["short_term"], bf["long_term"], tax_cfg)["tax"] - year["tax"], 2)
 
 
 def tax_view(book: LotBook, prices: dict[str, float], today: date, tax_cfg: dict,
@@ -231,8 +299,17 @@ def tax_view(book: LotBook, prices: dict[str, float], today: date, tax_cfg: dict
     st_rate = float(tax_cfg["stcg"]["rate"])
     lt_rate = float(tax_cfg["ltcg"]["rate"])
     exemption = float(tax_cfg["ltcg"]["annual_exemption"])
-    used = ltcg_used_this_fy(book, today, tax_cfg)
-    remaining_exemption = max(exemption - used, 0.0)
+    short, long, unknown = realised_this_fy(book, today, tax_cfg)
+    bf_short, bf_long, expired = _brought_forward(today, tax_cfg)
+    year = {"realised_short": round(short, 2), "realised_long": round(long, 2),
+            "realised_unknown_term": round(unknown, 2),
+            "brought_forward": {"short_term": bf_short, "long_term": bf_long, "expired": expired},
+            **year_tax(short, long, bf_short, bf_long, tax_cfg)}
+    remaining_exemption = max(exemption - year["ltcg_after_set_off"], 0.0)
+
+    def extra_tax(gain: float, term: str) -> float:
+        return tax_if_sold([{"unrealised_gain": gain, "term_if_sold_today": term}], year, tax_cfg)
+
     lots = []
     for lot in sorted(book.open_lots, key=lambda x: (x.symbol, x.buy_date)):
         price = prices.get(lot.symbol)
@@ -257,34 +334,40 @@ def tax_view(book: LotBook, prices: dict[str, float], today: date, tax_cfg: dict
             gain = round(lot.quantity * (price - lot.cost), 2)
             entry["unrealised_gain"] = gain
             if gain <= 0:
+                saved = max(-extra_tax(gain, term), 0.0)
                 entry["est_tax_if_sold"] = 0.0
-                entry["note"] = "loss: set-off not modelled"
+                entry["tax_saved_if_sold"] = saved
+                entry["note"] = (f"loss: selling would cut this year's tax by about {saved:g}" if saved else
+                                 "loss: nothing to set it off against this year; it can be carried forward"
+                                 if gain < 0 else "no gain")
             elif is_lt:
-                taxable = max(gain - remaining_exemption, 0.0)
-                entry["est_tax_if_sold"] = round(taxable * lt_rate, 2)
-                entry["note"] = f"LTCG {lt_rate:.1%} above remaining exemption"
+                entry["est_tax_if_sold"] = extra_tax(gain, term)
+                entry["note"] = f"LTCG {lt_rate:.1%} above remaining exemption, after set-off"
             elif term == "unknown":
-                entry["est_tax_if_sold"] = round(gain * st_rate, 2)
+                entry["est_tax_if_sold"] = extra_tax(gain, term)
                 entry["note"] = (f"bought before {lot.acquired_before}, exact date unknown: shown at STCG "
                                  f"{st_rate:.0%} (worst case); import older tradebooks")
             else:
-                entry["est_tax_if_sold"] = round(gain * st_rate, 2)
-                if days is not None and days <= wait_window_days:
+                entry["est_tax_if_sold"] = extra_tax(gain, term)
+                saving = round(entry["est_tax_if_sold"] - extra_tax(gain, "LTCG"), 2)
+                if days is not None and days <= wait_window_days and saving > 0:
                     entry["note"] = (f"turns long-term on {lt_from.isoformat()}: waiting saves"
-                                     f" about {round(gain * st_rate - max(gain - remaining_exemption, 0) * lt_rate, 2)}")
+                                     f" about {saving}")
                     entry["wait_until"] = lt_from.isoformat()
                 else:
                     entry["note"] = f"STCG {st_rate:.0%}"
         lots.append(entry)
     return {
         "act": tax_cfg["act"],
-        "sources": {"stcg": tax_cfg["stcg"]["source"], "ltcg": tax_cfg["ltcg"]["source"]},
+        "sources": {"stcg": tax_cfg["stcg"]["source"], "ltcg": tax_cfg["ltcg"]["source"],
+                    "set_off": tax_cfg["set_off"]["source"]},
         "ltcg_exemption": exemption,
-        "ltcg_realised_this_fy": round(used, 2),
+        "ltcg_realised_this_fy": round(max(long, 0.0), 2),
+        "this_year": year,
         "ltcg_exemption_remaining": round(remaining_exemption, 2),
         "lots": lots,
         "unmatched_sells": book.errors,
         "estimated_lots": sum(1 for l in book.open_lots if l.estimated),
-        "not_modelled": ["loss set-off/carry-forward", "31 Jan 2018 grandfathering",
+        "not_modelled": ["31 Jan 2018 grandfathering",
                          "STT, surcharge, cess"],
     }

@@ -36,7 +36,8 @@ ALLOWED_SERVERS = {
     # Project memory only (decisions, status, open items). Never portfolio data: see /memory.
     "notion": "https://mcp.notion.com/mcp",
 }
-REQUIRED_IGNORES = {".env", ".env.*", "creds.json", "data/*", "*.db", "*.pdf", "*.csv"}
+REQUIRED_IGNORES = {".env", ".env.*", "creds.json", "data/*", "*.db", "*.pdf", "*.csv",
+                    "config/local.toml", "CLAUDE.local.md"}
 REQUIRED_DENY = {"Read(.env)", "Read(.env.*)", "Read(**/creds.json)",
                  # sites whose terms forbid automated collection, or second-hand aggregators
                  "WebFetch(domain:nseindia.com)", "WebFetch(domain:bseindia.com)",

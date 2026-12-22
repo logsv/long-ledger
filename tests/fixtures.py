@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import atexit
+import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["ISA_LOCAL_CONFIG"] = os.devnull  # tests never read your own settings
 
 from isa.config import Config  # noqa: E402
 from isa.importers.facts import import_facts  # noqa: E402

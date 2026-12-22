@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Loss set-off and carry-forward** (s.108 and s.111) in tax estimates. List earlier years' losses in `config/local.toml`. Loss-making lots show the tax they would save, and lots sold together share one exemption.
+- **Your own settings** go in git-ignored `config/local.toml`, laid over the shared defaults (see `config/local.example.toml`). Unknown names are errors.
 - **Evidence gate for positive labels:** BUY and ACCUMULATE now need fundamentals, governance and valuation data (`[evidence_gate]` in `config/weights.toml`). Otherwise the label is HOLD, with a note naming the missing blocks. TRIM and SELL are not gated.
 - **TradingView cross-check and prices** (`src/isa/importers/tradingview.py`, `isa.py tradingview`, `isa.py cross-check`):
   - TradingView's latest annual revenue and PAT, through the Apify actor `scrapix/tradingview-screener`, are compared with stored facts. The fiscal year is anchored on revenue and never guessed.

@@ -23,7 +23,7 @@ A sell decision weighs four things together; no single number should trigger it.
    - Remaining LTCG exemption this financial year (`ltcg_exemption_remaining`).
 3. Where **Future is "No data"**, offer to write a thesis with `/thesis <SYMBOL>`: 2-3 measurable conditions from the stock's own numbers (for example "ROCE stays above 15%", "pledge stays below 5%"). Without one, the most important check can't run.
 4. Also list `loss_watch` holdings: down 20% or more, but fundamentals have not weakened. That is not a sell signal.
-5. Be honest about the limits: loss set-off, grandfathering and STT are not modelled, so tax figures are gross estimates. The four checks are rules on the engine's numbers and do not change the label.
+5. Be honest about the limits: grandfathering and STT are not modelled, so tax figures are gross estimates. The four checks are rules on the engine's numbers and do not change the label.
 6. Mention that the dashboard shows the same check with charts (click the stock in Holdings), and the HTML report has a Sell check table.
 7. Ask what the user decided and record it with `python3 tools/isa.py decision <SYMBOL> <sold|trimmed|held|...> --note "<their words>"`. Never place or offer an order.
 8. End with "Not investment or tax advice."

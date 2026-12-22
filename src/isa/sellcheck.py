@@ -20,6 +20,7 @@ from .config import ROOT
 from .engine import fundamentals, governance
 from .engine.base import Data
 from .engine.scoring import _check_thesis
+from .tax import tax_if_sold
 
 STATUS_TEXT = {"good": "OK", "watch": "Watch", "bad": "Concern", "unknown": "No data"}
 
@@ -63,8 +64,10 @@ def _news(symbol: str) -> list[dict]:
     return [i for i in items if isinstance(i, dict)][:8] if isinstance(items, list) else []
 
 
-def check(conn, cfg, signal: dict, as_of: date, lots: list[dict] | None = None) -> dict:
-    """The four checks for one stock. `lots` are the tax view's open lots (all stocks; filtered here)."""
+def check(conn, cfg, signal: dict, as_of: date, lots: list[dict] | None = None,
+          year: dict | None = None) -> dict:
+    """The four checks for one stock. `lots` are the tax view's open lots (all stocks; filtered here);
+    `year` its this_year block, so lots sold together share one exemption and set-off."""
     sym = signal["symbol"]
     blocks = signal.get("blocks") or {}
     out: dict = {"symbol": sym, "label": signal.get("label"), "confidence": signal.get("confidence"),
@@ -131,7 +134,8 @@ def check(conn, cfg, signal: dict, as_of: date, lots: list[dict] | None = None) 
     # tax if sold now
     lots = [l for l in (lots if lots is not None else signal.get("tax_lots") or []) if l.get("symbol", sym) == sym]
     out["tax"] = {"lots": len(lots), "gain": round(sum(l.get("unrealised_gain") or 0 for l in lots), 0),
-                  "tax_if_sold_now": round(sum(l.get("est_tax_if_sold") or 0 for l in lots), 0),
+                  "tax_if_sold_now": round(tax_if_sold(lots, year, cfg.tax) if year else
+                                           sum(l.get("est_tax_if_sold") or 0 for l in lots), 0),
                   "next_long_term": min((l["long_term_from"] for l in lots
                                          if l.get("long_term_from") and (l.get("days_to_long_term") or 0) > 0), default=None)}
     bad = sum(c["status"] == "bad" for c in out["checks"])
@@ -151,7 +155,7 @@ def sell_candidates(conn, cfg, run: dict, as_of: date) -> list[dict]:
     for s in run["signals"]:
         if not s.get("held") or s.get("label") == "ETF":
             continue
-        c = check(conn, cfg, s, as_of, run["tax"]["lots"])
+        c = check(conn, cfg, s, as_of, run["tax"]["lots"], run["tax"]["this_year"])
         trig = [t for t in s.get("triggers", []) if t["type"] not in ("thesis_unchecked", "loss_watch")]
         if s.get("label") in ("TRIM", "SELL") or trig or c["summary"]["bad"] >= 2:
             out.append(c)

@@ -525,7 +525,7 @@ def gains_by_term_chart(run: dict) -> str:
     sub = (f"If everything were sold today. Long-term gains exemption left this financial year: {inr(left, False)} "
            f"of {inr(tax.get('ltcg_exemption', 0), False)} ({inr(tax.get('ltcg_realised_this_fy', 0), False)} already realised)."
            + (" Booking long-term gains up to that amount before 31 March would be tax-free." if left > 0 else "")
-           + " Loss set-off is not modelled.")
+           + " Losses are set off first.")
     return _fig(title, sub, _hbar_svg(rows, fmt=lambda v: inr(v), diverging=True, label_w=130),
                 table=(["Type", "Amount"], [[r["label"], inr(r["value"], False)] for r in rows]))
 
