@@ -18,6 +18,7 @@ EVENT_TYPES = {
     "thesis",           # thesis condition added or retired
     "watchlist",        # watchlist change
     "corporate_action", # split or bonus recorded or removed by the user
+    "ui_action",        # a dashboard button was used
     "blocked_tool",     # an order tool call was refused
 }
 
