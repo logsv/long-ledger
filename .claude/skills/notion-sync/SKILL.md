@@ -8,7 +8,7 @@ allowed-tools: Bash(python3 tools/isa.py notion:*), Read
 
 # /notion-sync: a readable copy in Notion
 
-The files in `data/` are the original. Notion is a copy that the user can read anywhere. Local files always win, except the **My notes** field, which the user writes in Notion.
+The files in `data/` are the original. Notion is for a person to read: every page shows how things are **now**. Pages are rewritten in place. Never append a log, a history or dated entries there. Local files always win, except the **My notes** field, which the user writes in Notion.
 
 ## What may be sent
 Only what `isa.py notion plan` prints, unchanged. The code builds it from an allowlist (`src/isa/notion_export.py`): label, confidence, sector, evidence, missing data, valuation range, company and market flags, thesis conditions.
@@ -36,8 +36,10 @@ Only what `isa.py notion plan` prints, unchanged. The code builds it from an all
    - `update`: update the properties, then replace the page content. Never send `My notes`.
    - If Notion says child pages would be deleted, skip that stock and tell the user.
 7. **Record after every batch**, so that an interrupted sync doesn't create duplicates. Pipe to `python3 tools/isa.py notion sent`:
-   `{"database_url": "...", "data_source": "collection://...", "pages": [{"symbol": "...", "page_id": "...", "fingerprint": "..."}], "memory_keys": ["..."]}`
-8. **Project memory:** add the lines in `memory.new_lines` under the headings of the same name on the parent page, then record their `key`s. `held_back_as_private` lines looked like portfolio data and stay local; say how many.
+   `{"database_url": "...", "data_source": "collection://...", "pages": [{"symbol": "...", "page_id": "...", "fingerprint": "..."}], "overview_fingerprint": "..."}` (each key is optional)
+8. **Project page:** if `overview.changed`, fetch the parent page and rewrite it as `overview.content`, then the `Stocks` database tag exactly as fetched, then a `## My notes` section.
+   - `## My notes` belongs to the user: keep it word for word. Move any other text the user wrote there too; never drop it.
+   - Then record `overview.fingerprint` as `overview_fingerprint`. `held_back_as_private` lines looked like portfolio data and stay local; say how many.
 9. Report: created, updated, unchanged, left for later, notes brought back, and `no_longer_followed`. Never delete a Notion page; list those for the user.
 
 ## Rules

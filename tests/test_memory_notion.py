@@ -21,7 +21,7 @@ class MemoryTest(unittest.TestCase):
             memory.add(root, "status", "old")
             memory.add(root, "status", "new")
             s = memory.show(root)
-            self.assertEqual(s["decisions"], ["2026-12-22: Keep data in files"])
+            self.assertEqual(s["decisions"], {1: "2026-12-22: Keep data in files"})
             self.assertEqual(len(s["open_items"]), 1)
             self.assertIn("second", s["open_items"][1])
             self.assertEqual(s["stocks_with_notes"], ["M&M"])
@@ -71,17 +71,28 @@ class NotionTest(unittest.TestCase):
         again = nx.plan(self.conn, self.signals, self.state)["to_send"][0]
         self.assertEqual((again["action"], again["page_id"]), ("update", "page-1"))
 
-    def test_memory_lines_that_look_private_stay_local(self):
+    def test_overview_shows_the_present_and_nothing_private(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
-            memory.add(root, "decision", "Data moved to files")
+            memory.add(root, "status", "Data is in files")
+            memory.add(root, "decision", "Data lives in a database")
+            memory.replace(root, "decision", 1, "Data lives in files")
+            memory.add(root, "lesson", "wrong lesson")
+            memory.remove(root, "lesson", 1)
+            memory.add(root, "todo", "finished")
+            memory.add(root, "todo", "still open")
+            memory.complete(root, 1)
+            memory.add(root, "log", "log line")
             for text in ("Sold 20 shares", "Portfolio is Rs 500", "id ABCDE1234F", "mail a@b.example"):
-                memory.add(root, "log", text)
+                memory.add(root, "decision", text)
             memory.add(root, "stock", "private note", "AAA")
-            res = nx.memory_lines(root, self.state)
-            self.assertEqual((list(res["new_lines"]), res["held_back_as_private"]), (["Decisions"], 4))
-            self.state["memory_sent"] = [res["new_lines"]["Decisions"][0]["key"]]
-            self.assertEqual(nx.memory_lines(root, self.state)["new_lines"], {})
+            res = nx.overview(root, self.state)
+            self.assertEqual(res["content"], "## Where things stand\nData is in files\n\n## To do\n- [ ] still open\n\n"
+                                             "## How this project works\n- Data lives in files")
+            self.assertEqual((res["changed"], res["held_back_as_private"]), (True, 4))
+            self.state["overview_fingerprint"] = res["fingerprint"]
+            memory.add(root, "log", "another log line")
+            self.assertFalse(nx.overview(root, self.state)["changed"])
             self.assertTrue(nx.save_my_notes(root, "AAA", "check  the plant"))
             self.assertFalse(nx.save_my_notes(root, "AAA", "check the plant"))
 

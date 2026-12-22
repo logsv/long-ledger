@@ -83,7 +83,7 @@ def stock_entry(signal: dict, security: dict, thesis: list[dict]) -> dict:
 
 def load_state(path: Path) -> dict:
     state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    return {"database_url": None, "data_source": None, "pages": {}, "memory_sent": [], **state}
+    return {"database_url": None, "data_source": None, "pages": {}, "overview_fingerprint": None, **state}
 
 
 def save_state(path: Path, state: dict) -> None:
@@ -118,19 +118,26 @@ def mark_sent(state: dict, symbol: str, page_id: str, fingerprint: str) -> None:
                               "sent_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
-def memory_lines(root: Path, state: dict) -> dict:
-    """New project-memory lines that look safe to send, and how many were held back."""
-    sent, new, held = set(state["memory_sent"]), {}, 0
-    for kind in memory.FILES:
-        for line in memory.entries(root, kind):
-            key = hashlib.sha256(f"{kind}:{line}".encode()).hexdigest()[:16]
-            if key in sent:
+def overview(root: Path, state: dict) -> dict:
+    """The project page as it should read now: current facts only, no log, no finished items, no entry dates."""
+    held, parts = 0, []
+    for kind, title in (("status", "Where things stand"), ("todo", "To do"), ("decision", "How this project works"),
+                        ("lesson", "Worth remembering")):
+        lines = []
+        for x in memory.entries(root, kind):
+            if x.startswith(("[x] ", "_Updated")):
                 continue
-            if PRIVATE.search(line):
+            text = re.sub(r"^(\[ \] )?\d{4}-\d\d-\d\d: ", r"\1", x)
+            if PRIVATE.search(text):
                 held += 1
             else:
-                new.setdefault(memory.FILES[kind][1], []).append({"text": line, "key": key})
-    return {"new_lines": new, "held_back_as_private": held}
+                lines.append(text if kind == "status" else f"- {text}")
+        if lines:
+            parts.append(f"## {title}\n" + "\n".join(lines))
+    content = "\n\n".join(parts)
+    mark = hashlib.sha256(content.encode()).hexdigest()[:16]
+    return {"changed": bool(content) and mark != state["overview_fingerprint"], "content": content, "fingerprint": mark,
+            "held_back_as_private": held}
 
 
 def save_my_notes(root: Path, symbol: str, text: str, day: date | None = None) -> bool:

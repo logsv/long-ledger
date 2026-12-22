@@ -265,9 +265,10 @@ Project memory is Markdown in `data/memory/`: status, decisions, open items, les
 python3 tools/isa.py memory show
 python3 tools/isa.py memory add --kind decision "Keep the ledger in files"
 python3 tools/isa.py memory add --kind stock --symbol DEMOPUMP "Check the new plant in May"
+python3 tools/isa.py memory replace --kind decision 1 "Keep the ledger in CSV and JSON files"
 ```
 
-**Notion is optional.** After `/memory setup`, `/notion-sync` keeps a readable copy on your private page: a table with one row per stock, a page of evidence for each, and your project memory. Only stocks whose analysis changed are sent. Quantities, values, profit or loss, trades and tax are never included. What you write in the **My notes** column is copied back to the stock's local notes.
+**Notion is optional.** After `/memory setup`, `/notion-sync` keeps a readable copy on your private page: a table with one row per stock, a page of evidence for each, and a project page with the current status, to-dos and decisions. Pages are rewritten in place, so they always show the present; the session log stays on your computer. Only stocks whose analysis changed are sent. Quantities, values, profit or loss, trades and tax are never included. What you write in the **My notes** column is copied back to the stock's local notes.
 
 ## Slash commands
 

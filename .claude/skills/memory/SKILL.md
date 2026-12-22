@@ -16,12 +16,14 @@ Memory lives in `data/memory/` (git-ignored), so any new session can pick up whe
 | `decisions.md` | Decisions and why | `decision` |
 | `open-items.md` | Next steps; tick with `memory done N` | `todo` |
 | `lessons.md` | Lessons learned | `lesson` |
-| `log.md` | One line per session | `log` |
+| `log.md` | One line per session. The only history, and it stays local | `log` |
 | `stocks/<SYMBOL>.md` | Notes on one stock | `stock --symbol SYMBOL` |
+
+**Keep it current.** When something changes, replace or remove the old entry instead of adding a second one: `isa.py memory replace --kind decision N "new text"`, `isa.py memory remove --kind lesson N`. `N` is the number in `memory show`.
 
 `$ARGUMENTS`:
 - empty or `recall`: `isa.py memory show`, then summarise status, latest decisions, open items and the last session. Compare with `git log --oneline -10` and point out what memory doesn't mention yet
-- `save`: draft entries for this session (commits, decisions the user made, open items, lessons), show them, and add them after the user agrees
+- `save`: draft the changes for this session: new status, entries to add, replace, remove or tick, and one `log` line. Show them, and apply them after the user agrees
 - `note "<text>"`: add one `log` line, or a `stock` note when it is about one stock
 - `setup`: choose the Notion page that `/notion-sync` copies to
 

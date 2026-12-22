@@ -552,6 +552,12 @@ def cmd_memory(conn, cfg, args):
         return {"saved": str(memory.add(root, args.kind, text, symbol))}
     if args.action == "done":
         return {"done": memory.complete(root, int(args.text[0]))}
+    if args.action in ("replace", "remove"):
+        symbol = normalize_symbol(args.symbol) if args.symbol else None
+        n = int(args.text[0])
+        if args.action == "remove":
+            return {"removed": memory.remove(root, args.kind, n, symbol)}
+        return {"replaced": memory.replace(root, args.kind, n, " ".join(args.text[1:]), symbol)}
     if args.symbol:
         return {"symbol": normalize_symbol(args.symbol), "notes": memory.entries(root, "stock", normalize_symbol(args.symbol))}
     return memory.show(root, args.last)
@@ -567,19 +573,19 @@ def cmd_notion(conn, cfg, args):
         symbols = [normalize_symbol(s) for s in args.symbols] or None
         return {"database_url": state["database_url"], "data_source": state["data_source"],
                 **nx.plan(conn, run["signals"], state, symbols, args.limit, args.all),
-                "memory": nx.memory_lines(root, state)}
+                "overview": nx.overview(root, state)}
     if args.action == "status":
         return {"database_url": state["database_url"], "data_source": state["data_source"],
-                "pages": {s: p["page_id"] for s, p in state["pages"].items()}, "memory_lines_sent": len(state["memory_sent"])}
+                "pages": {s: p["page_id"] for s, p in state["pages"].items()}, "overview_sent": bool(state["overview_fingerprint"])}
     body = json.loads(sys.stdin.read())
     if args.action == "sent":
-        for k in ("database_url", "data_source"):
+        for k in ("database_url", "data_source", "overview_fingerprint"):
             state[k] = body.get(k) or state[k]
         for p in body.get("pages", []):
             nx.mark_sent(state, normalize_symbol(p["symbol"]), p["page_id"], p["fingerprint"])
-        state["memory_sent"] = sorted({*state["memory_sent"], *body.get("memory_keys", [])})
+        state.pop("memory_sent", None)
         nx.save_state(path, state)
-        return {"pages": len(state["pages"]), "memory_lines_sent": len(state["memory_sent"])}
+        return {"pages": len(state["pages"]), "overview_sent": bool(state["overview_fingerprint"])}
     return {"new_notes": [s for s, text in body.items() if nx.save_my_notes(root, normalize_symbol(s), text)]}
 
 
@@ -980,9 +986,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("add", "remove", "list"))
     s.add_argument("symbol", nargs="?")
     s.add_argument("--note")
-    s = sub.add_parser("memory", help="project memory in Markdown: show, add an entry, tick an open item")
-    s.add_argument("action", choices=("show", "add", "done"))
-    s.add_argument("text", nargs="*", help="the entry (or stdin); for done: the item number")
+    s = sub.add_parser("memory", help="project memory in Markdown: show, add, replace or remove an entry, tick an open item")
+    s.add_argument("action", choices=("show", "add", "replace", "remove", "done"))
+    s.add_argument("text", nargs="*", help="add: the entry (or stdin); replace: number and new text; remove, done: the number")
     s.add_argument("--kind", choices=("status", "decision", "todo", "lesson", "log", "stock"), default="log")
     s.add_argument("--symbol", help="for stock notes")
     s.add_argument("--last", type=int, default=10)
@@ -1076,8 +1082,8 @@ def _validate(args, p: argparse.ArgumentParser) -> None:
             p.error("corporate-action add SYMBOL --ex-date YYYY-MM-DD --kind split|bonus --ratio N")
         if args.action == "remove" and args.id is None:
             p.error("corporate-action remove --id N")
-    if args.cmd == "memory" and args.action == "done" and not (args.text and args.text[0].isdigit()):
-        p.error("memory done N")
+    if args.cmd == "memory" and args.action in ("done", "replace", "remove") and not (args.text and args.text[0].isdigit()):
+        p.error(f"memory {args.action} N")
     if args.cmd == "thesis":
         if args.action == "add" and None in (args.symbol, args.metric, args.op, args.threshold):
             p.error("thesis add SYMBOL METRIC OP THRESHOLD")
