@@ -69,9 +69,13 @@ def _peers(d: Data, symbol: str) -> list[str]:
 
 
 def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
-    """2-stage DCF on average free cash flow per share (last 3 years)."""
+    """2-stage DCF on average free cash flow per share (last 3 years), less net debt.
+
+    Free cash flow here is before interest, so it values the whole business; lenders
+    are paid first and shareholders own the rest. No debt figure means no range.
+    """
     cfo, capex = _annual(d, symbol, "cfo"), _annual(d, symbol, "capex")
-    sh = d.latest(symbol, "shares_outstanding")
+    sh, debt, cash = (d.latest(symbol, m) for m in ("shares_outstanding", "total_debt", "cash"))
     years = sorted(set(cfo) & set(capex))[-3:]
     if len(years) < 3 or not sh or sh[1] <= 0:
         return None
@@ -88,6 +92,9 @@ def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
             break
     if growth is None:
         return None
+    if not debt:
+        return {"fcf_per_share": round(fcf_ps, 2), "note": "debt is not known: intrinsic value not calculated"}
+    net_debt_ps = (debt[1] - (cash[1] if cash else 0.0)) / sh[1]
     r, tg, n = cfg["discount_rate"], cfg["terminal_growth"], int(cfg["stage1_years"])
     g = max(0.0, min(growth, cfg["max_growth"]))
 
@@ -98,16 +105,20 @@ def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
             f *= 1 + g_
             value += f / (1 + r_) ** t
         terminal = f * (1 + tg) / (r_ - tg)
-        return value + terminal / (1 + r_) ** n
+        return value + terminal / (1 + r_) ** n - net_debt_ps
 
+    low, base, high = (round(v, 2) for v in (
+        dcf(g * cfg["growth_low_factor"], r + 0.01), dcf(g, r),
+        dcf(min(g * cfg["growth_high_factor"], cfg["max_growth"]), r - 0.01)))
+    if base <= 0:
+        return {"fcf_per_share": round(fcf_ps, 2), "net_debt_per_share": round(net_debt_ps, 2), "points": -2.0,
+                "note": "net debt is more than the estimated value of the business"}
     return {
-        "fcf_per_share": round(fcf_ps, 2),
-        "low": round(dcf(g * cfg["growth_low_factor"], r + 0.01), 2),
-        "base": round(dcf(g, r), 2),
-        "high": round(dcf(min(g * cfg["growth_high_factor"], cfg["max_growth"]), r - 0.01), 2),
+        "fcf_per_share": round(fcf_ps, 2), "net_debt_per_share": round(net_debt_ps, 2),
+        "low": max(low, 0.0), "base": base, "high": high,
         "assumptions": {"growth_used": round(g, 4), "revenue_cagr": round(growth, 4),
                         "discount_rate": r, "terminal_growth": tg, "stage1_years": n,
-                        "fcf_years": years},
+                        "fcf_years": years, "cash_known": bool(cash)},
     }
 
 
@@ -172,7 +183,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
                                        f"Price {price:.1f} vs intrinsic range {lo:.0f}-{hi:.0f} (base {base:.0f})",
                                        price_date))
         else:
-            b.evidence.append(Evidence("price_vs_intrinsic", None, None, iv["note"], price_date))
+            b.evidence.append(Evidence("price_vs_intrinsic", None, iv.get("points"), iv["note"], price_date))
     b.extra["price"] = price
     b.extra["price_date"] = price_date
     b.extra["multiples"] = {k: (round(v, 2) if v else None) for k, v in cur.items()}

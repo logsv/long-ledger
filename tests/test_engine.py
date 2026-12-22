@@ -142,5 +142,23 @@ class EngineTest(unittest.TestCase):
         self.assertGreater(len(hist["pe"]), 2)
 
 
+    def _iv(self, symbol, **kw):
+        return self._company(symbol, **kw)["blocks"]["valuation"]["extra"].get("intrinsic_value")
+
+    def test_net_debt_lowers_intrinsic_value(self):
+        light, heavy = self._iv("LIGHT", debt=50.0), self._iv("HEAVY", debt=3000.0)
+        self.assertAlmostEqual(light["base"] - heavy["base"], (3000 - 50) / 10.0, delta=0.05)  # 10 crore shares
+
+    def test_debt_above_business_value_scores_worst(self):
+        r = self._company("SUNK", debt=60000.0)
+        e = [e for e in r["blocks"]["valuation"]["evidence"] if e["key"] == "price_vs_intrinsic"][0]
+        self.assertEqual(e["points"], -2.0)
+        self.assertNotIn("base", r["blocks"]["valuation"]["extra"]["intrinsic_value"])
+
+    def test_no_range_without_debt(self):
+        iv = self._iv("UNKDEBT", drop=("total_debt",))
+        self.assertIn("debt is not known", iv["note"])
+
+
 if __name__ == "__main__":
     unittest.main()
