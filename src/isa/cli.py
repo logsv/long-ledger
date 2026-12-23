@@ -22,7 +22,7 @@ from .storage.db import connect, ensure_security, normalize_symbol
 from .tax import build_lots, tax_view
 
 OLD_DATABASE = ROOT / "data" / "isa.db"
-NO_LEDGER = {"migrate-files", "demo", "apify-token", "memory"}
+NO_LEDGER = {"migrate-files", "demo", "apify-token", "memory", "fetch-docs"}
 READ_ONLY = {"notion", "backtest", "tax", "sell-check", "cross-check", "audit", "setup-status", "metrics", "coverage",
              "scorecard", "pending-facts", "check-facts", "verify-targets", "research-targets"}
 DECISIONS = ("bought", "sold", "trimmed", "added", "held", "ignored", "other")
@@ -80,6 +80,52 @@ def cmd_import_securities(conn, cfg, args):
 
 def cmd_import_facts(conn, cfg, args):
     return _import(conn, "facts", facts.import_facts, args, source=args.source, extracted_by=args.extracted_by)
+
+
+def _documents_dir() -> Path:
+    return ledger_path().parent / "imports" / "research" / "docs"
+
+
+def cmd_fetch_docs(conn, cfg, args, opener=None):
+    """Download a company's own PDFs and keep only the useful pages as text, for document-reader."""
+    from .importers import documents
+    specs = json.loads(_read_input(args.file)[0])
+    if not isinstance(specs, list) or not specs or not all(isinstance(s, dict) for s in specs):
+        raise ValueError('expected a list: [{"id": "AR-FY2026", "url": "https://...", "published_at": "YYYY-MM-DD"}]')
+    try:
+        return documents.fetch_documents(normalize_symbol(args.symbol), specs, args.site, _documents_dir(),
+                                         cfg.thresholds["documents"], tuple(args.host or ()), opener=opener)
+    except documents.DocumentError as exc:
+        return {"error": str(exc)}
+
+
+def cmd_import_doc_facts(conn, cfg, args):
+    """Store document-reader's CSV rows as pending facts; numbers not printed on the cited page are refused."""
+    from .importers import documents
+    text, name = _read_input(args.file)
+    symbol = normalize_symbol(args.symbol)
+    try:
+        good, refused = documents.import_rows(symbol, load_records(text), _documents_dir())
+    except documents.DocumentError as exc:
+        return {"error": str(exc)}
+    new, unchanged = [], 0
+    for f in good:
+        old = conn.execute("SELECT value FROM fundamental_fact WHERE symbol = ? AND metric = ? AND period_end = ?"
+                           " AND source = ? AND confirmed = 1",
+                           (symbol, f["metric"], f["period_end"], f["source"])).fetchone()
+        if old is None:
+            new.append(f)
+        elif abs(old["value"] - f["value"]) < 1e-9:
+            unchanged += 1
+        else:  # importing it would silently un-confirm the stored row
+            refused.append({"metric": f["metric"], "period_end": f["period_end"],
+                            "reason": f"differs from the confirmed {old['value']} from the same document"})
+    res = facts.import_facts(conn, new, source="research", extracted_by="llm", file_name=name)
+    audit.append(conn, "import", {"kind": "doc_facts", "symbol": symbol, "stored": res["stored"],
+                                  "refused": len(refused)})
+    conn.commit()
+    return {"symbol": symbol, "stored_pending": res["stored"], "already_confirmed": unchanged,
+            "refused": refused + res["skipped"], "sources": sorted({f["source"] for f in new})}
 
 
 def cmd_import_classification(conn, cfg, args):
@@ -929,6 +975,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--source", required=True, help="e.g. screener-export, annual-report-FY26")
     s.add_argument("--extracted-by", choices=facts.EXTRACTED_BY, default="import")
     s.add_argument("--file")
+    s = sub.add_parser("fetch-docs", help="download a company's own PDFs and keep only the useful pages, as text")
+    s.add_argument("symbol")
+    s.add_argument("--site", required=True, help="the company's official domain, e.g. example.com")
+    s.add_argument("--host", action="append", help="the company's own file host, if it is on another domain")
+    s.add_argument("--file", help='JSON list of {"id", "url", "published_at"[, "file": local PDF]} (default: stdin)')
+    s = sub.add_parser("import-doc-facts", help="store document-reader's CSV rows, checked against the cited pages")
+    s.add_argument("symbol")
+    s.add_argument("--file", help="CSV: metric,period_end,value,doc,page,note (default: stdin)")
     s = sub.add_parser("import-classification", help="INDmoney net-worth/holdings reply: asset class, market cap, ETF")
     s.add_argument("--file")
     s.add_argument("--map", help="JSON/CSV of ind_key -> symbol (or isin) from INDmoney's lookup tool")

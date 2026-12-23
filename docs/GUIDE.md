@@ -28,6 +28,7 @@ The brokers do **not** provide company financials, valuation, shareholding, pled
 - Official documents that pass are confirmed automatically. Set `auto_confirm_checked = false` to send them to cross-verification too.
 - Third-party and model numbers are cross-verified with no wait for you. A separate `fact-verifier` subagent reads each fact blind (it is not shown the stored value) from a different website. `verify-facts` confirms only matches within `[verification]` tolerance; mismatches stay pending and unused. `/verify` clears an older backlog the same way.
 - Up to 8 recent news items per company are kept as context, never as numbers.
+- The company's PDFs are downloaded by `isa.py fetch-docs`, which keeps only the pages with statements, audit opinion, related parties, shareholding or lender ratios (`[documents]` in `config/thresholds.toml`). An agent reads those pages, and `import-doc-facts` refuses any number not printed on the page it cites. This needs `pdftotext` (macOS: `brew install poppler`).
 - Each run is logged as ok, partial or failed, so `/research incomplete` can retry what didn't work.
 
 Until a company has confirmed data it is in **monitoring mode**: market conditions, allocation, risk flags and tax timing, with no BUY/SELL label.
@@ -347,7 +348,7 @@ CLAUDE.md                 workspace rules and investor profile (read by Claude)
 .claude/skills/           one folder per command (/daily /sync /research /verify /dashboard /memory /portfolio /report /sell-review /analyze /thesis /import),
                           plus stock-analysis (domain knowledge) and research-rules (shared web-research rules)
 .claude/skills/           stock-analysis knowledge (rubric, governance, valuation, tax, trust boundary, dashboard)
-.claude/agents/           company-researcher, fact-verifier, filing-reader, governance-checker, news-summarizer (read-only)
+.claude/agents/           company-researcher, document-reader, fact-verifier, filing-reader, governance-checker, news-summarizer (read-only)
 config/                   thresholds, weights, valuation assumptions, tax rules (TOML)
 src/isa/
   brokers/                5paisa read-only client, macOS Keychain access
