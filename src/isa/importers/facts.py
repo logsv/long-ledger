@@ -39,6 +39,14 @@ METRICS: dict[str, tuple[str, str]] = {
     "rpt_pct_revenue": ("%", "Related-party transactions as % of revenue"),
     "auditor_qualified": ("0/1", "1 if the audit opinion is qualified/adverse"),
     "auditor_resigned": ("0/1", "1 if the statutory auditor resigned mid-term"),
+    # Banks, NBFCs and housing finance (period_end = fiscal year end)
+    "advances": ("INR cr", "Lenders: net loans and advances (or loan assets under management)"),
+    "gnpa_pct": ("%", "Lenders: gross NPA (stage 3) as % of gross loans"),
+    "nnpa_pct": ("%", "Lenders: net NPA (net stage 3) as % of net loans"),
+    "car_pct": ("%", "Lenders: capital adequacy ratio (CRAR), total"),
+    "nim_pct": ("%", "Lenders: net interest margin for the year"),
+    "roa_pct": ("%", "Lenders: return on average assets"),
+    "cost_to_income_pct": ("%", "Lenders: operating cost as % of net total income"),
     # Shareholding pattern (period_end = quarter end)
     "promoter_pct": ("%", "Promoter and promoter group holding"),
     "promoter_pledge_pct": ("%", "Promoter shares pledged, % of promoter holding"),
@@ -129,7 +137,9 @@ def confirm_facts(conn: sqlite3.Connection, ids: list[int]) -> int:
     return n
 
 
-PCT_METRICS = {"promoter_pct", "promoter_pledge_pct", "fii_pct", "dii_pct", "mf_pct", "rpt_pct_revenue"}
+PCT_METRICS = {"promoter_pct", "promoter_pledge_pct", "fii_pct", "dii_pct", "mf_pct", "rpt_pct_revenue",
+               "gnpa_pct", "nnpa_pct", "car_pct", "nim_pct"}
+SIGNED_PCT_METRICS = {"roa_pct", "cost_to_income_pct"}  # can be negative or above 100
 FLAG_METRICS = {"auditor_qualified", "auditor_resigned"}
 
 
@@ -174,6 +184,8 @@ def check_facts(conn: sqlite3.Connection, symbol: str | None = None, source: str
             implied = v["pat"] / v["shares_outstanding"]
             if abs(implied - v["eps"]) > 0.15 * abs(v["eps"]) + 0.5:
                 issue(m["eps"], f"EPS {v['eps']} vs PAT/shares {implied:.2f}: check units (crore) or consolidated vs standalone")
+        if "gnpa_pct" in v and "nnpa_pct" in v and v["nnpa_pct"] > v["gnpa_pct"]:
+            issue(m["nnpa_pct"], f"net NPA {v['nnpa_pct']} exceeds gross NPA {v['gnpa_pct']}")
         for small, big in (("ebit", "ebitda"), ("ebitda", "revenue"), ("pat", "revenue")):
             if small in v and big in v and v[big] > 0 and v[small] > v[big] * 1.05:
                 issue(m[small], f"{small} {v[small]} exceeds {big} {v[big]}")

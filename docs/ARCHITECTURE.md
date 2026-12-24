@@ -7,7 +7,7 @@
 | **Claude Code workspace** (`CLAUDE.md`, `.claude/`) | Calls broker MCP read tools, routes imports, extracts facts from PDFs (pending until confirmed), presents engine JSON in plain language, records your decisions | Changes a label or number, places orders, fetches NSE/BSE automatically |
 | **Core** (`src/isa/`, via `tools/isa.py`) | Validates and stores data, builds tax lots, scores stocks, applies triggers and caps, renders the report, writes the audit log | Calls an LLM or a broker order endpoint |
 
-Because the core is deterministic and point-in-time, the same data and config always give the same label, and the signal stores an `inputs_hash`. That is what makes the scoring testable and, later, backtestable.
+Because the core is deterministic and point-in-time, the same data and config always give the same label, and the signal stores an `inputs_hash`. That is what makes the scoring testable and lets `isa.py backtest` replay it.
 
 ## Data flow
 
@@ -64,15 +64,19 @@ flowchart LR
 | `engine/market.py` | Block (a): index trend, India VIX percentile, holdings breadth, sector-index rotation. It only counts in the composite when a company block has data |
 | `engine/monitor.py` | Risk flags from price and position data: review prompts, never labels |
 | `importers/classification.py` | INDmoney asset class, market-cap bucket and ETF flag, matched by INDmoney key, ISIN or exact name |
+| `engine/lenders.py` | Banks, NBFCs and housing finance: their own fundamentals block and return-over-book value range |
 | `engine/technicals.py` | Block (f): DMAs, relative strength, drawdown, volume. Timing advice only |
 | `engine/scoring.py` | Composite, label, confidence, "why", sell triggers, thesis checks, signal recording |
-| `tax/` | FIFO lots per account, STCG/LTCG term, per-lot estimates, FY exemption usage |
+| `tax/` | FIFO lots per account, STCG/LTCG term, loss set-off and carry-forward, per-lot estimates, exemption left |
+| `backtest/` | Replays labels at past dates (point-in-time) and compares the returns that followed with the index |
+| `demo.py` | Made-up portfolio in its own database |
+| `config.py` | Shared defaults from `config/*.toml` plus your own `config/local.toml` |
 | `portfolio/` | Positions across brokers, weights, sector exposure, caps, reconciliation |
 | `report/` | Self-contained HTML (escaped, no scripts, light and dark) |
 | `audit/` | Append-only, SHA-256 hash-chained events; database triggers block UPDATE and DELETE |
 | `brokers/fivepaisa.py` | 5paisa Xstream client, **read-only**. Endpoint allowlist: GetAccessToken, V3/Holding, V1/TradeBook, V3/NetPositionNetWise, plus V2/historical daily cash-segment candles. Browser login with a one-shot 127.0.0.1 callback that checks `state` |
 | `brokers/keychain.py` | macOS Keychain access through `/usr/bin/security`, for the encryption key and the daily access token |
-| `web/server.py` | (Local-only, git-ignored.) Local dashboard server (standard library). Listens on 127.0.0.1 only and checks the Host header. Data views read the database read-only and are cached until **Refresh**. POST actions (refresh, recompute, report, 5paisa sync) need the per-run token and the same Origin, and are audited as `ui_action` |
+| `web/server.py` | Local dashboard server (standard library). Listens on 127.0.0.1 only and checks the Host header. Data views read the database read-only and are cached until **Refresh**. POST actions (refresh, recompute, report, 5paisa sync) need the per-run token and the same Origin, and are audited as `ui_action` |
 | `web/api.py` | JSON views for the dashboard: overview, holdings, trades, lots, quality |
 | `web/static/` | `index.html`, `app.js`, `app.css`, and the vendored Tabulator 6.3.1 (MIT, with checksums in `vendor/tabulator/VERSION`) |
 | `service.py` / `cli.py` | Orchestration and the JSON CLI |

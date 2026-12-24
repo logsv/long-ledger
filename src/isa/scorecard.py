@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import date
 
 from .engine.base import Data, median
+from .engine.lenders import is_lender
 from .engine.valuation import _history, current_multiples
 
 GROUPS = [
@@ -20,7 +21,15 @@ GROUPS = [
     ("Is it growing?", ["revenue_cagr", "eps_cagr"]),
     ("Is it safe?", ["debt_to_equity", "interest_coverage", "promoter"]),
 ]
+LENDER_GROUPS = [  # banks and NBFCs: debt, ROCE and cash conversion don't apply
+    ("Is it cheap?", ["pe", "pb", "dividend_yield", "price_vs_fair_value"]),
+    ("Is it a good business?", ["roe", "roa", "nim"]),
+    ("Is it growing?", ["advances_cagr", "eps_cagr"]),
+    ("Is it safe?", ["gnpa", "car", "promoter"]),
+]
 LABELS = {
+    "roa": "Return on assets", "nim": "Net interest margin", "advances_cagr": "Loan growth/yr",
+    "gnpa": "Gross bad loans", "car": "Capital adequacy",
     "pe": "P/E", "pb": "P/B", "dividend_yield": "Dividend yield", "price_vs_fair_value": "Price vs fair value",
     "roce": "ROCE", "roe": "ROE", "cash_conversion": "Cash conversion",
     "revenue_cagr": "Revenue growth/yr", "eps_cagr": "EPS growth/yr",
@@ -145,7 +154,17 @@ def build(conn, signal: dict, as_of: date, lots: list[dict], cfg_valuation: dict
         put("price_vs_fair_value", round((e["value"] - 1) * 100, 1),
             f"price {price:.0f} vs fair-value range {iv['low']:.0f}-{iv['high']:.0f}", e["points"], fmt="%±")
     else:
-        put("price_vs_fair_value", None, iv.get("note") or "needs 3 years of cash flow (/research)")
+        put("price_vs_fair_value", None, iv.get("note") or "needs 3 years of " + ("ROE" if is_lender(d, sym) else "cash flow") + " (/research)")
+
+    lender = is_lender(d, sym)
+    if lender:
+        for key, ev_key in (("roa", "roa_pct"), ("nim", "nim_pct"), ("gnpa", "gnpa_pct"), ("car", "car_pct")):
+            e = _ev(signal, "fundamentals", ev_key)
+            put(key, e["value"] if e else None, e["text"] if e else "needs the lender figures (/research)",
+                e["points"] if e else None, e["as_of"] if e else None, "%")
+        e = _ev(signal, "fundamentals", "advances_cagr_5y", "advances_cagr_3y")
+        put("advances_cagr", e["value"] if e else None, e["text"] if e else "needs 3+ years of loans (/research)",
+            e["points"] if e else None, e["as_of"] if e else None, "%")
 
     # good business?
     for key, block_key in (("roce", "roce"), ("roe", "roe")):
@@ -185,12 +204,13 @@ def build(conn, signal: dict, as_of: date, lots: list[dict], cfg_valuation: dict
 
     sh = d.latest(sym, "shares_outstanding")
     mcap = round(price * sh[1], 0) if price and sh else None
-    filled = sum(1 for v in m.values() if v["value"] is not None)
+    groups = LENDER_GROUPS if lender else GROUPS
+    filled = sum(1 for _, ks in groups for k in ks if m[k]["value"] is not None)
     return {
         "symbol": sym, "price": price, "price_date": lp[1] if lp else None,
         "market_cap_cr": mcap, "your_return": own_return(lots, sym, price, as_of, position),
-        "groups": [{"title": t, "metrics": [{"key": k, **m[k]} for k in keys]} for t, keys in GROUPS],
-        "filled": filled, "of": len(m),
+        "groups": [{"title": t, "metrics": [{"key": k, **m[k]} for k in keys]} for t, keys in groups],
+        "filled": filled, "of": sum(len(ks) for _, ks in groups), "lender": lender,
     }
 
 

@@ -13,7 +13,7 @@ import urllib.error
 from argparse import Namespace
 from datetime import date
 
-from fixtures import cfg, db
+from fixtures import cfg_with_addons as cfg, db
 from isa import cli
 from isa.brokers.keychain import MemoryStore
 from isa.importers import apify_fundamentals as af

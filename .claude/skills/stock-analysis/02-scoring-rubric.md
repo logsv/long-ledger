@@ -23,6 +23,14 @@
 | > −1.0 | TRIM |
 | otherwise | SELL |
 
+**Evidence gate.** BUY and ACCUMULATE need fundamentals, governance and valuation, each at 30% completeness or more (`[evidence_gate]` in `config/weights.toml`). If one is short, the label is HOLD and a note names the missing blocks. TRIM and SELL are not gated.
+
+**Missing debt is unknown, not zero.** Without a debt figure, debt/equity, ROCE and EV/EBITDA are left out, which lowers completeness.
+
+**Splits and bonuses.** Per-share figures and prices are put on today's share basis using recorded actions. If the share count jumps 1.4× or more without matching new equity and no action is recorded, EPS growth, dilution, PEG and P/E history across the jump are not scored. Tell the user to check the company's notice, then `isa.py corporate-action add`.
+
+**Banks, NBFCs and housing finance.** A lender is recognised from its industry or name (sector Financial Services or not set), or because bad-loan figures are stored. It is scored on loan, profit and EPS growth, ROE, `roa_pct`, `nim_pct`, `gnpa_pct`, `nnpa_pct`, `gnpa_change`, `car_pct` and `cost_to_income_pct`. Debt/equity, ROCE, cash conversion, EV/EBITDA and the DCF are not used. Fix a wrong classification with `isa.py security SYM --sector ... --industry ...`.
+
 **Confidence (0–100)** = coverage × completeness × agreement × freshness.
 - **Coverage:** the share of all block weight that had data. It is at most 0.7 until the Phase 2 blocks exist.
 - **Agreement:** the share of blocks pointing the same way as the composite.

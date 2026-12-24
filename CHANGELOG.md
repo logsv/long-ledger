@@ -5,6 +5,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **Demo mode:** `isa.py demo` builds a made-up portfolio in its own database with a report; `tools/dashboard.py --demo` shows it.
+- **Backtest:** `isa.py backtest` replays past labels with only the facts public then, and compares the returns that followed with the index.
+- **The dashboard is in git again**, now checked by the safety guard.
+- **Bank, NBFC and housing-finance scoring** (`src/isa/engine/lenders.py`): asset quality, capital, margins, loan growth and returns, valued on return over book. Before, lenders were scored on debt/equity and ROCE like manufacturers. Seven new fact metrics; `/research` collects them.
+- **Loss set-off and carry-forward** (s.108 and s.111) in tax estimates. List earlier years' losses in `config/local.toml`. Loss-making lots show the tax they would save, and lots sold together share one exemption.
+- **Your own settings** go in git-ignored `config/local.toml`, laid over the shared defaults (see `config/local.example.toml`). Unknown names are errors.
+- **Evidence gate for positive labels:** BUY and ACCUMULATE now need fundamentals, governance and valuation data (`[evidence_gate]` in `config/weights.toml`). Otherwise the label is HOLD, with a note naming the missing blocks. TRIM and SELL are not gated.
 - **TradingView cross-check and prices** (`src/isa/importers/tradingview.py`, `isa.py tradingview`, `isa.py cross-check`):
   - TradingView's latest annual revenue and PAT, through the Apify actor `scrapix/tradingview-screener`, are compared with stored facts. The fiscal year is anchored on revenue and never guessed.
   - Results go to the new `external_check` table (schema v7) and appear in `/analyze`, `/research` Step 4b and `/sync` Step 3b. They are never facts or labels.
@@ -29,7 +36,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Charts** (`src/isa/charts.py`), plain SVG shared by the HTML report and the dashboard, with hover values, legends or direct labels, "Show data" tables, and light and dark colours from a colour-blind-checked palette: holdings vs invested vs NIFTY 500 (with your return per year and the index's on the same dates), allocation against limits, return per year by stock, lots turning long-term; tax-lot charts (gains by tax type with exemption left, holding age, value turning long-term by month); per stock price with your trades, P/E against its own history, and business trend.
 - **Sell check** (`src/isa/sellcheck.py`, `isa.py sell-check`): fundamentals (score now vs a year ago, point-in-time), trend, future (thesis conditions and news) and team and governance, each OK / Watch / Concern / No data with reasons, plus tax if sold now. Charts: score history, price vs NIFTY 500, promoter holding and pledge. Used by `/sell-review`, the dashboard and the report; it never changes the label.
 
+### Changed (setup)
+- **Apify and TradingView are add-ons, off by default.** Turn them on under `[thresholds.addons]` in `config/local.toml`.
+- **Your investor profile** moved to git-ignored `CLAUDE.local.md` (see `CLAUDE.local.example.md`). Docs and tests now use made-up companies.
+- The README is a short quickstart; the details are in `docs/GUIDE.md`.
+
 ### Fixed
+- **Splits and bonuses no longer distort per-share figures.** EPS, dividends, share counts and prices are put on today's share basis using recorded splits and bonuses, so P/E, growth, dilution and P/E history compare like with like. A figure the company already restated is not adjusted twice. Per-share thesis conditions written before a split are scaled too.
+  - A share-count jump without matching new equity is treated as an unrecorded split or bonus: growth, dilution and P/E history across it are left unscored, with a note. `isa.py corporate-action suspected` lists them; `corporate-action add` records one.
+- **The intrinsic-value range now subtracts net debt.** Before, debt had no effect on it. Without a debt figure there is no range.
+- **Missing debt no longer counts as zero debt.** Debt/equity, ROCE and EV/EBITDA (current and historical), and ROCE in the business-trend chart, are left out when no debt figure is stored. Before, a stock with no debt data got the top debt score. A stored debt of 0 still counts as debt-free. Labels can change on the next run; signals record engine version `1.0.0-dev`.
 - **Double counting with INDmoney.** INDmoney's holdings are totals across the Kite and 5paisa accounts linked to it, and they were added on top of the quantities fetched from Kite and 5paisa. Now only the part of INDmoney's total beyond them counts as INDmoney's own (`src/isa/holdings.py`), in positions, weights, tax lots and reconciliation, and each overlapping stock gets a reconciliation note. On the real data this brought the total in line with INDmoney's own net worth (within 0.3%).
 - Return per year now uses the broker's cost (the figure P&L uses), spread over the open lots' buy dates, so it no longer disagrees with P&L.
 
@@ -104,7 +120,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [0.5.0] - 2026-11-15
 
 ### Added
-- **`/research` by company name:** `research-targets "Hero MotoCorp" SANGHVIMOV ...`. Names resolve to known stocks; vague or ambiguous names are returned for you to choose; new companies are identified by the researcher and added to the watchlist.
+- **`/research` by company name:** `research-targets "Demo Motors" DEMOPUMP ...`. Names resolve to known stocks; vague or ambiguous names are returned for you to choose; new companies are identified by the researcher and added to the watchlist.
 - **`coverage` command.**
 - **Report:**
   - a company name under each symbol

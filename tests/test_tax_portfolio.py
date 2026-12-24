@@ -5,7 +5,7 @@ from fixtures import cfg, db
 from isa.importers.broker import import_holdings, import_trades
 from isa.importers.market import import_prices, import_securities
 from isa.portfolio import portfolio_view
-from isa.tax import build_lots, first_long_term_date, tax_view
+from isa.tax import build_lots, first_long_term_date, tax_if_sold, tax_view, year_tax
 
 
 def trade(sym, side, qty, price, d, tid):
@@ -67,6 +67,68 @@ class TaxTest(unittest.TestCase):
         self.assertEqual(new["est_tax_if_sold"], 20000 * 0.20)
         old = next(l for l in view["lots"] if l["symbol"] == "OLD")
         self.assertEqual(old["est_tax_if_sold"], round((55000 - 75000 if 55000 > 75000 else 0) * 0.125, 2))
+
+
+    def test_year_tax_set_off_rules(self):
+        t = lambda *a: year_tax(*a, self.cfg.tax)  # noqa: E731
+        self.assertEqual(t(100000, -80000, 0, 0)["tax"], 20000)       # long loss never reduces short gains
+        self.assertEqual(t(100000, -80000, 0, 0)["long_loss_left"], 80000)
+        r = t(-50000, 200000, 0, 0)                                   # short loss reduces long gains
+        self.assertEqual((r["ltcg_after_set_off"], r["tax"]), (150000, 25000 * 0.125))
+        r = t(60000, 200000, 100000, 0)                               # brought-forward short: short gains first
+        self.assertEqual((r["taxable_stcg"], r["ltcg_after_set_off"], r["short_loss_left"]), (0, 160000, 0))
+        r = t(60000, 100000, 0, 300000)                               # brought-forward long: long gains only
+        self.assertEqual((r["taxable_stcg"], r["ltcg_after_set_off"], r["long_loss_left"]), (60000, 0, 200000))
+
+    def _view(self, losses=(), today=date(2026, 11, 14)):
+        conn = db()
+        import_trades(conn, [
+            trade("GAIN", "buy", 100, 100, "2026-04-10", "1"),
+            trade("GAIN", "sell", 100, 1100, "2026-05-01", "2"),   # STCG 1,00,000 realised this FY
+            trade("DOWN", "buy", 100, 500, "2026-06-01", "3"),
+        ], "kite")
+        tax_cfg = {**self.cfg.tax, "brought_forward_losses": list(losses)}
+        return tax_view(build_lots(conn, tax_cfg), {"DOWN": 300.0}, today, tax_cfg, 30)
+
+    def test_loss_lot_shows_tax_saved(self):
+        v = self._view()
+        self.assertEqual(v["this_year"]["tax"], 20000)
+        self.assertEqual(v["lots"][0]["est_tax_if_sold"], 0.0)
+        self.assertEqual(v["lots"][0]["tax_saved_if_sold"], 4000)  # 20,000 loss at 20%
+
+    def test_brought_forward_losses_and_expiry(self):
+        v = self._view([{"year": "2018-19", "short_term": 30000}, {"year": "2017-18", "short_term": 50000}])
+        self.assertEqual(v["this_year"]["taxable_stcg"], 70000)  # FY2018-19 is the 8th year back: usable
+        self.assertEqual([e["year"] for e in v["this_year"]["brought_forward"]["expired"]], ["2017-18"])
+        for bad in ({"year": "2026-27", "short_term": 1}, {"year": "2024-25", "short_term": -1}):
+            with self.assertRaises(ValueError):
+                self._view([bad])
+
+    def test_lots_sold_together_share_one_exemption(self):
+        v = self._view()
+        lots = [{"unrealised_gain": 125000, "term_if_sold_today": "LTCG"}] * 2
+        self.assertEqual(tax_if_sold(lots[:1], v["this_year"], self.cfg.tax), 0)
+        self.assertEqual(tax_if_sold(lots, v["this_year"], self.cfg.tax), 125000 * 0.125)
+
+    def test_local_config_overlay(self):
+        import os
+        import tempfile
+        from isa.config import Config
+        old = os.environ["ISA_LOCAL_CONFIG"]
+        with tempfile.TemporaryDirectory() as t:
+            os.environ["ISA_LOCAL_CONFIG"] = p = t + "/local.toml"
+            try:
+                with open(p, "w") as fh:
+                    fh.write("[thresholds.portfolio]\nmax_stock_weight = 0.07\n")
+                c = Config.load()
+                self.assertEqual(c.thresholds["portfolio"]["max_stock_weight"], 0.07)
+                self.assertEqual(c.thresholds["portfolio"]["max_sector_weight"], 0.25)
+                with open(p, "w") as fh:
+                    fh.write("[thresholds.portfolio]\nmax_stok_weight = 0.07\n")
+                with self.assertRaises(ValueError):
+                    Config.load()
+            finally:
+                os.environ["ISA_LOCAL_CONFIG"] = old
 
 
 class PortfolioTest(unittest.TestCase):
@@ -181,17 +243,17 @@ class CorporateActionTest(unittest.TestCase):
         import tempfile
         from isa.importers.fivepaisa_tx import import_statement
         conn = db()
-        import_securities(conn, [{"symbol": "SWELECTES", "name": "SWELECT ENERGY SYSTEMS LTD"},
-                                 {"symbol": "TDPOWERSYS", "name": "TD POWER SYSTEMS LTD"},
+        import_securities(conn, [{"symbol": "DEMOSOLAR", "name": "DEMO SOLAR SYSTEMS LTD"},
+                                 {"symbol": "DEMOPOWER", "name": "DEMO POWER SYSTEMS LTD"},
                                  {"symbol": "NIFTYBEES", "name": "Nippon India ETF Nifty 50 BeES"},
-                                 {"symbol": "JUNIORBEES", "name": "Nippon India ETF Nifty Next 50 Junior BeES"}])
-        import_trades(conn, [trade("TDPOWERSYS", "buy", 5, 800, "2026-02-03", "T1")], "fivepaisa")
+                                 {"symbol": "NEXTBEES", "name": "Nippon India ETF Nifty Next 50 Junior BeES"}])
+        import_trades(conn, [trade("DEMOPOWER", "buy", 5, 800, "2026-02-03", "T1")], "fivepaisa")
         hdr = ["Transaction Date", "Company Name", "Exchange", "Type", "Quantity", "Price", "Tax/Charges",
                "Brokerage", "Remarks"]
         rows = [["EQUITY Transaction"], hdr,
-                ["2026-02-03", "TD Power Systems", "NSE", "Buy", "5", "800", "0", "0", "Buy Trade"],      # covered
-                ["2026-03-05", "Swelect Energy Syste", "NSE", "Buy", "7", "0", "0", "0", "OffMarket-In"],  # prefix
-                ["2026-08-24", "TD Power Systems", "NSE", "Buy", "5", "0", "0", "0", "Split - 1.00:2.00"],
+                ["2026-02-03", "Demo Power Systems", "NSE", "Buy", "5", "800", "0", "0", "Buy Trade"],      # covered
+                ["2026-03-05", "Demo Solar Syste", "NSE", "Buy", "7", "0", "0", "0", "OffMarket-In"],  # prefix
+                ["2026-08-24", "Demo Power Systems", "NSE", "Buy", "5", "0", "0", "0", "Split - 1.00:2.00"],
                 ["2026-04-01", "Nifty BeES", "NSE", "Buy", "3", "250", "0", "0", "Buy Trade"],            # ambiguous
                 ["Statement generated as on ..."]]
         with tempfile.TemporaryDirectory() as d:
@@ -203,8 +265,8 @@ class CorporateActionTest(unittest.TestCase):
         self.assertEqual([u["name"] for u in res["unmatched_names"]], ["Nifty BeES"])  # two BeES ETFs: not guessed
         book = build_lots(conn, cfg().tax)
         x = next(l for l in book.open_lots if l.origin == "transfer_in")
-        self.assertEqual((x.symbol, x.acquired_before, x.cost_known), ("SWELECTES", "2026-03-06", False))
-        td = next(l for l in book.open_lots if l.symbol == "TDPOWERSYS")
+        self.assertEqual((x.symbol, x.acquired_before, x.cost_known), ("DEMOSOLAR", "2026-03-06", False))
+        td = next(l for l in book.open_lots if l.symbol == "DEMOPOWER")
         self.assertEqual((td.quantity, td.cost), (10, 400))
 
 
@@ -217,21 +279,21 @@ class CorporateActionTest(unittest.TestCase):
         hdr = ["Transaction Date", "Company Name", "Exchange", "Type", "Quantity", "Price", "Tax/Charges",
                "Brokerage", "Remarks"]
         rows = [hdr,
-                ["2025-06-02", "Thermax", "NSE", "Buy", "4", "3500", "0", "0", "Buy Trade"],
-                ["2025-09-10", "Thermax", "NSE", "Sell", "4", "3700", "0", "0", "Sell Trade"],
-                ["2026-07-01", "Vedanta Power", "NSE", "Buy", "25", "0", "0", "0", "Demerger-In"]]
+                ["2025-06-02", "Demo Therm", "NSE", "Buy", "4", "3500", "0", "0", "Buy Trade"],
+                ["2025-09-10", "Demo Therm", "NSE", "Sell", "4", "3700", "0", "0", "Sell Trade"],
+                ["2026-07-01", "Demo Energy", "NSE", "Buy", "25", "0", "0", "0", "Demerger-In"]]
         with tempfile.TemporaryDirectory() as d:
             with open(d + "/s.csv", "w", newline="") as fh:
                 csv.writer(fh).writerows(rows)
             m = Path(d) / "name-map.csv"
-            m.write_text("company_name,symbol\nThermax,thermax\nVedanta Power,VEDPOWER\n")
+            m.write_text("company_name,symbol\nDemo Therm,demotherm\nDemo Energy,DEMOENERGY\n")
             res = import_statement(conn, d + "/s.csv", m)
             again = import_statement(conn, d + "/s.csv", m)
         self.assertEqual((res["trades"], res["demergers"], res["unmatched_names"]), (2, 1, []))
         self.assertEqual((again["trades"], again["duplicates"]), (0, 3))
         syms = {r[0] for r in conn.execute("SELECT symbol FROM security")}
-        self.assertTrue({"THERMAX", "VEDPOWER"} <= syms)
-        self.assertEqual(conn.execute("SELECT COUNT(*) FROM trade WHERE symbol = 'THERMAX'").fetchone()[0], 2)
+        self.assertTrue({"DEMOTHERM", "DEMOENERGY"} <= syms)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM trade WHERE symbol = 'DEMOTHERM'").fetchone()[0], 2)
 
 
 class NameMapTest(unittest.TestCase):

@@ -75,7 +75,7 @@ Never ask for credentials in chat.
 
 ## Step 3b: TradingView prices for stocks still without today's price (optional)
 Watchlist stocks that no broker covers can be left without a price.
-1. If `python3 tools/isa.py setup-status` shows `ready.apify`, run `python3 tools/isa.py tradingview` after the brokers. It stores today's bar only for stocks with no price today, only after 15:35 IST on a weekday, and it skips a bar identical to the last stored day.
+1. If `python3 tools/isa.py setup-status` shows `ready.tradingview`, run `python3 tools/isa.py tradingview` after the brokers. It stores today's bar only for stocks with no price today, only after 15:35 IST on a weekday, and it skips a bar identical to the last stored day.
 2. Before the close it stores no prices and says so. Report `prices_stored`.
 3. Its cross-check results are a by-product; report any `mismatch` in one line.
 

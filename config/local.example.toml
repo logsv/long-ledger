@@ -1,0 +1,19 @@
+# Copy to config/local.toml (git-ignored) and keep only what you want to change.
+# Section names are <file>.<section>, matching config/*.toml. Unknown names are errors.
+
+# [thresholds.portfolio]
+# max_stock_weight = 0.08
+
+# [thresholds.sell_triggers]
+# loss_threshold = 0.25
+
+# Optional add-ons, off by default. Read the terms of the sites involved first.
+# [thresholds.addons]
+# apify_fundamentals = true
+# tradingview = true
+
+# Capital losses carried forward from earlier returns you filed on time (rupees, positive).
+# [tax]
+# brought_forward_losses = [
+#   { year = "2024-25", short_term = 0, long_term = 0 },
+# ]

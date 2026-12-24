@@ -36,7 +36,8 @@ ALLOWED_SERVERS = {
     # Project memory only (decisions, status, open items). Never portfolio data: see /memory.
     "notion": "https://mcp.notion.com/mcp",
 }
-REQUIRED_IGNORES = {".env", ".env.*", "creds.json", "data/*", "*.db", "*.pdf", "*.csv"}
+REQUIRED_IGNORES = {".env", ".env.*", "creds.json", "data/*", "*.db", "*.pdf", "*.csv",
+                    "config/local.toml", "CLAUDE.local.md"}
 REQUIRED_DENY = {"Read(.env)", "Read(.env.*)", "Read(**/creds.json)",
                  # sites whose terms forbid automated collection, or second-hand aggregators
                  "WebFetch(domain:nseindia.com)", "WebFetch(domain:bseindia.com)",
@@ -96,6 +97,25 @@ def check_no_order_code(errors: list[str]) -> None:
 
 
 FIVEPAISA_READ_ONLY = {"GetAccessToken", "V3/Holding", "V1/TradeBook", "V3/NetPositionNetWise"}
+
+
+def check_dashboard(errors: list[str]) -> None:
+    """The dashboard listens on this computer only and offers only the reviewed actions."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from isa.web import server
+    if server.HOST != "127.0.0.1":
+        errors.append(f"dashboard: must listen on 127.0.0.1 only, not {server.HOST}")
+    extra = set(server.ACTIONS) - {"refresh", "recompute", "report", "fivepaisa_sync"}
+    if extra:
+        errors.append(f"dashboard: unreviewed actions: {sorted(extra)}")
+
+
+def check_addons_off(errors: list[str]) -> None:
+    import tomllib
+    addons = tomllib.loads((ROOT / "config" / "thresholds.toml").read_text(encoding="utf-8")).get("addons", {})
+    for name, on in addons.items():
+        if on is not False:
+            errors.append(f"config/thresholds.toml: add-on {name} must be off by default; turn it on in config/local.toml")
 
 
 def check_fivepaisa_allowlist(errors: list[str]) -> None:
@@ -217,7 +237,7 @@ def check_agents(errors: list[str]) -> None:
 def main() -> int:
     errors: list[str] = []
     for check in (check_settings, check_mcp, check_gitignore, check_no_order_code, check_fivepaisa_allowlist,
-                  check_skills, check_agents, check_apify_allowlist):
+                  check_skills, check_agents, check_apify_allowlist, check_dashboard, check_addons_off):
         try:
             check(errors)
         except (OSError, json.JSONDecodeError) as exc:

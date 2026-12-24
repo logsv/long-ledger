@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from .base import BlockResult, Data, Evidence, band, cagr
+from .base import PER_SHARE, BlockResult, Data, Evidence, band, cagr, share_break_text
 
 GROWTH_CUTS = [(15, 2), (10, 1), (5, 0), (0, -1)]
 
@@ -13,9 +13,14 @@ def _growth(d: Data, symbol: str, metric: str, label: str) -> Evidence | None:
     latest = d.latest(symbol, metric)
     if not latest:
         return None
+    not_comparable = None
     for years in (5, 3):
         old = d.value_years_back(symbol, metric, years)
         if not old:
+            continue
+        if metric in PER_SHARE and not d.comparable(symbol, old[0]):
+            not_comparable = Evidence(f"{metric}_cagr_{years}y", None, None,
+                                      f"{label} growth not scored: {share_break_text(d, symbol)}", latest[0])
             continue
         span = (date.fromisoformat(latest[0]) - date.fromisoformat(old[0])).days / 365.25
         g = cagr(old[1], latest[1], span)
@@ -28,10 +33,13 @@ def _growth(d: Data, symbol: str, metric: str, label: str) -> Evidence | None:
                             latest[0])
         return Evidence(key, round(g, 2), band(g, GROWTH_CUTS),
                         f"{label} {years}y CAGR {g:.1f}%", latest[0])
-    return None
+    return not_comparable
 
 
 def evaluate(d: Data, symbol: str) -> BlockResult:
+    from . import lenders
+    if lenders.is_lender(d, symbol):
+        return lenders.fundamentals(d, symbol)
     b = BlockResult("fundamentals", expected=12)
     ev = b.evidence
 
@@ -56,8 +64,9 @@ def evaluate(d: Data, symbol: str) -> BlockResult:
     ebit = d.latest(symbol, "ebit")
     equity = d.latest(symbol, "total_equity")
     debt = d.latest(symbol, "total_debt")
-    if ebit and equity:
-        ce = equity[1] + (debt[1] if debt else 0.0)
+    # A missing debt figure is unknown, not zero: ratios that need it are left out.
+    if ebit and equity and debt:
+        ce = equity[1] + debt[1]
         if ce > 0:
             roce = ebit[1] / ce * 100
             ev.append(Evidence("roce", round(roce, 2), band(roce, [(20, 2), (15, 1), (10, 0), (6, -1)]),
@@ -75,8 +84,8 @@ def evaluate(d: Data, symbol: str) -> BlockResult:
         ev.append(Evidence("ebitda_margin", round(now, 2), pts,
                            f"EBITDA margin {now:.1f}% vs {avg:.1f}% earlier ({delta:+.1f} pts)", margins[-1][0]))
 
-    if equity and equity[1] > 0:
-        de = (debt[1] if debt else 0.0) / equity[1]
+    if equity and equity[1] > 0 and debt:
+        de = debt[1] / equity[1]
         pts = 2.0 if de <= 0.1 else 1.0 if de <= 0.5 else 0.0 if de <= 1 else -1.0 if de <= 2 else -2.0
         ev.append(Evidence("debt_to_equity", round(de, 2), pts, f"Debt/equity {de:.2f}", equity[0]))
 

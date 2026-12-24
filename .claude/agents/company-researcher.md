@@ -28,6 +28,7 @@ When WebFetch returns a saved PDF path in a harness note, open it with Read, usi
 
 ## What to return
 - **Annual facts (5 years):** revenue, ebitda, ebit, pat, eps, total_equity, total_debt, cash, interest_expense, cfo, capex, dividend_per_share, shares_outstanding, receivable_days, inventory_days and payable_days (only if stated), rpt_pct_revenue, auditor_qualified.
+  - **Banks, NBFCs and housing finance companies** instead need: revenue (total income), pat, eps, total_equity, dividend_per_share, shares_outstanding, advances, gnpa_pct, nnpa_pct, car_pct, nim_pct, roa_pct, cost_to_income_pct, rpt_pct_revenue and auditor_qualified. Skip ebitda, ebit, debt, cash flow and working-capital days. The investor presentation usually has the ratios. Put "bank", "NBFC" or "housing finance" in `industry`.
   - Older years can come from older annual reports on the same site.
   - Skip periods already stored unless a newer report restates them.
 - **Shareholding (latest 5 quarters):** promoter_pct, promoter_pledge_pct (as % of promoter holding), fii_pct, dii_pct, mf_pct.
@@ -48,7 +49,7 @@ Only this JSON object:
 {"symbol": "...", "isin": "INE...", "name": "<legal name>", "official_site": "https://...",
  "sector": "<one from the sector list>", "industry": "<short phrase from the annual report>",
  "facts": [{"symbol": "...", "metric": "...", "period_end": "YYYY-MM-DD", "published_at": "YYYY-MM-DD",
-            "value": 0, "source": "<SYMBOL>-<DOC>-<PERIOD>, e.g. SANGHVIMOV-AR-FY2026",
+            "value": 0, "source": "<SYMBOL>-<DOC>-<PERIOD>, e.g. DEMOPUMP-AR-FY2026",
             "source_ref": "<URL> p.<page>, <table/note>, consolidated", "origin": "official|third_party|model"}],
  "news": [{"date": "YYYY-MM-DD", "headline": "...", "summary": "one factual line", "url": "https://...",
            "origin": "official|third_party"}],

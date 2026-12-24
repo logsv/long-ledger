@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from . import lenders
 from .base import BlockResult, Data, Evidence, median, percentile_rank
 
 PCT_CUTS = ((20, 2.0), (40, 1.0), (60, 0.0), (80, -1.0))
@@ -29,8 +30,8 @@ def current_multiples(d: Data, symbol: str, price: float) -> dict[str, float | N
     if eq and sh and sh[1] > 0 and eq[1] > 0:
         out["pb"] = price / (eq[1] / sh[1])
     ebitda, debt, cash = d.latest(symbol, "ebitda"), d.latest(symbol, "total_debt"), d.latest(symbol, "cash")
-    if ebitda and sh and ebitda[1] > 0:
-        ev_ = price * sh[1] + (debt[1] if debt else 0.0) - (cash[1] if cash else 0.0)
+    if ebitda and sh and debt and ebitda[1] > 0:  # no debt figure: EV is unknown
+        ev_ = price * sh[1] + debt[1] - (cash[1] if cash else 0.0)
         out["ev_ebitda"] = ev_ / ebitda[1]
     return out
 
@@ -42,7 +43,7 @@ def _history(d: Data, symbol: str, years: int) -> dict[str, list[float]]:
     eps, eq, sh = _annual(d, symbol, "eps"), _annual(d, symbol, "total_equity"), _annual(d, symbol, "shares_outstanding")
     ebitda, debt, cash = _annual(d, symbol, "ebitda"), _annual(d, symbol, "total_debt"), _annual(d, symbol, "cash")
     for period, (e, pub) in eps.items():
-        if pub < cutoff:
+        if pub < cutoff or not d.comparable(symbol, period):
             continue
         px = d.price_on(symbol, pub)
         if not px:
@@ -51,13 +52,16 @@ def _history(d: Data, symbol: str, years: int) -> dict[str, list[float]]:
             hist["pe"].append(px / e)
         if period in eq and period in sh and sh[period][0] > 0 and eq[period][0] > 0:
             hist["pb"].append(px / (eq[period][0] / sh[period][0]))
-        if period in ebitda and period in sh and ebitda[period][0] > 0:
-            ev_ = px * sh[period][0] + debt.get(period, (0.0,))[0] - cash.get(period, (0.0,))[0]
+        if period in ebitda and period in sh and period in debt and ebitda[period][0] > 0:
+            ev_ = px * sh[period][0] + debt[period][0] - cash.get(period, (0.0,))[0]
             hist["ev_ebitda"].append(ev_ / ebitda[period][0])
     return hist
 
 
 def _peers(d: Data, symbol: str) -> list[str]:
+    if lenders.is_lender(d, symbol):  # lenders compare with every other lender
+        return [x[0] for x in d.conn.execute("SELECT symbol FROM security WHERE symbol != ? AND is_index = 0", (symbol,))
+                if lenders.is_lender(d, x[0])]
     r = d.conn.execute("SELECT industry, sector FROM security WHERE symbol = ?", (symbol,)).fetchone()
     if not r:
         return []
@@ -69,9 +73,13 @@ def _peers(d: Data, symbol: str) -> list[str]:
 
 
 def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
-    """2-stage DCF on average free cash flow per share (last 3 years)."""
+    """2-stage DCF on average free cash flow per share (last 3 years), less net debt.
+
+    Free cash flow here is before interest, so it values the whole business; lenders
+    are paid first and shareholders own the rest. No debt figure means no range.
+    """
     cfo, capex = _annual(d, symbol, "cfo"), _annual(d, symbol, "capex")
-    sh = d.latest(symbol, "shares_outstanding")
+    sh, debt, cash = (d.latest(symbol, m) for m in ("shares_outstanding", "total_debt", "cash"))
     years = sorted(set(cfo) & set(capex))[-3:]
     if len(years) < 3 or not sh or sh[1] <= 0:
         return None
@@ -88,6 +96,9 @@ def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
             break
     if growth is None:
         return None
+    if not debt:
+        return {"fcf_per_share": round(fcf_ps, 2), "note": "debt is not known: intrinsic value not calculated"}
+    net_debt_ps = (debt[1] - (cash[1] if cash else 0.0)) / sh[1]
     r, tg, n = cfg["discount_rate"], cfg["terminal_growth"], int(cfg["stage1_years"])
     g = max(0.0, min(growth, cfg["max_growth"]))
 
@@ -98,16 +109,20 @@ def intrinsic_range(d: Data, symbol: str, cfg: dict) -> dict | None:
             f *= 1 + g_
             value += f / (1 + r_) ** t
         terminal = f * (1 + tg) / (r_ - tg)
-        return value + terminal / (1 + r_) ** n
+        return value + terminal / (1 + r_) ** n - net_debt_ps
 
+    low, base, high = (round(v, 2) for v in (
+        dcf(g * cfg["growth_low_factor"], r + 0.01), dcf(g, r),
+        dcf(min(g * cfg["growth_high_factor"], cfg["max_growth"]), r - 0.01)))
+    if base <= 0:
+        return {"fcf_per_share": round(fcf_ps, 2), "net_debt_per_share": round(net_debt_ps, 2), "points": -2.0,
+                "note": "net debt is more than the estimated value of the business"}
     return {
-        "fcf_per_share": round(fcf_ps, 2),
-        "low": round(dcf(g * cfg["growth_low_factor"], r + 0.01), 2),
-        "base": round(dcf(g, r), 2),
-        "high": round(dcf(min(g * cfg["growth_high_factor"], cfg["max_growth"]), r - 0.01), 2),
+        "fcf_per_share": round(fcf_ps, 2), "net_debt_per_share": round(net_debt_ps, 2),
+        "low": max(low, 0.0), "base": base, "high": high,
         "assumptions": {"growth_used": round(g, 4), "revenue_cagr": round(growth, 4),
                         "discount_rate": r, "terminal_growth": tg, "stage1_years": n,
-                        "fcf_years": years},
+                        "fcf_years": years, "cash_known": bool(cash)},
     }
 
 
@@ -118,6 +133,9 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
         return b
     price, price_date = lp
     cur = current_multiples(d, symbol, price)
+    lender = lenders.is_lender(d, symbol)
+    if lender:
+        cur["ev_ebitda"] = None  # deposits and borrowings are not enterprise debt
     hist = _history(d, symbol, int(cfg["pe_history_years"]))
     names = {"pe": "P/E", "pb": "P/B", "ev_ebitda": "EV/EBITDA"}
     for k in ("pe", "pb", "ev_ebitda"):
@@ -153,7 +171,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
         for n in (5, 3):
             old = d.value_years_back(symbol, "eps", n)
             latest = d.latest(symbol, "eps")
-            if old and latest and old[1] > 0 and latest[1] > 0:
+            if old and d.comparable(symbol, old[0]) and latest and old[1] > 0 and latest[1] > 0:
                 span = (date.fromisoformat(latest[0]) - date.fromisoformat(old[0])).days / 365.25
                 eps_g = ((latest[1] / old[1]) ** (1 / span) - 1) * 100
                 break
@@ -162,7 +180,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
             pts = 1.0 if peg < 1 else -1.0 if peg > 2 else 0.0
             b.evidence.append(Evidence("peg", round(peg, 2), pts, f"PEG {peg:.2f} (EPS growth {eps_g:.1f}%)", price_date))
 
-    iv = intrinsic_range(d, symbol, cfg)
+    iv = (lenders.intrinsic_range if lender else intrinsic_range)(d, symbol, cfg)
     if iv:
         b.extra["intrinsic_value"] = iv
         if "base" in iv:
@@ -172,7 +190,7 @@ def evaluate(d: Data, symbol: str, cfg: dict) -> BlockResult:
                                        f"Price {price:.1f} vs intrinsic range {lo:.0f}-{hi:.0f} (base {base:.0f})",
                                        price_date))
         else:
-            b.evidence.append(Evidence("price_vs_intrinsic", None, None, iv["note"], price_date))
+            b.evidence.append(Evidence("price_vs_intrinsic", None, iv.get("points"), iv["note"], price_date))
     b.extra["price"] = price
     b.extra["price_date"] = price_date
     b.extra["multiples"] = {k: (round(v, 2) if v else None) for k, v in cur.items()}

@@ -525,7 +525,7 @@ def gains_by_term_chart(run: dict) -> str:
     sub = (f"If everything were sold today. Long-term gains exemption left this financial year: {inr(left, False)} "
            f"of {inr(tax.get('ltcg_exemption', 0), False)} ({inr(tax.get('ltcg_realised_this_fy', 0), False)} already realised)."
            + (" Booking long-term gains up to that amount before 31 March would be tax-free." if left > 0 else "")
-           + " Loss set-off is not modelled.")
+           + " Losses are set off first.")
     return _fig(title, sub, _hbar_svg(rows, fmt=lambda v: inr(v), diverging=True, label_w=130),
                 table=(["Type", "Amount"], [[r["label"], inr(r["value"], False)] for r in rows]))
 
@@ -550,7 +550,7 @@ def business_chart(conn, symbol: str, as_of: date) -> str:
     if len(years) < 2:
         return _empty(title, "Needs at least 2 years of confirmed company data (/research).")
     lab = [f"FY{p[2:4]}" for p in years]
-    roce = [(ebit[p] / (eq[p] + debt.get(p, 0)) * 100) if p in ebit and p in eq and (eq[p] + debt.get(p, 0)) > 0 else None
+    roce = [(ebit[p] / (eq[p] + debt[p]) * 100) if p in ebit and p in eq and p in debt and (eq[p] + debt[p]) > 0 else None
             for p in years]
     crore = lambda v: f"₹{v:,.0f} cr"  # noqa: E731
     body = ("<div class='viz-grid2'>"
@@ -570,7 +570,7 @@ def pe_chart(conn, symbol: str, as_of: date) -> str:
     pts = []
     for period, eps, pub in d.series(symbol, "eps"):
         px = d.price_on(symbol, pub)
-        if px and eps > 0:
+        if px and eps > 0 and d.comparable(symbol, period):
             pts.append((pub, px / eps))
     lp = d.last_price(symbol)
     eps_now = d.latest(symbol, "eps")

@@ -51,7 +51,7 @@ class ClassificationTest(unittest.TestCase):
     def test_match_by_name_and_mapping(self):
         conn = db()
         import_securities(conn, [{"symbol": "GOODCO", "name": "GOOD CO LIMITED"},
-                                 {"symbol": "GOLDCASE", "isin": "INF0R8F01042"}, {"symbol": "NIFTYBEES"}])
+                                 {"symbol": "GOLDDEMO", "isin": "INF0R8F01042"}, {"symbol": "NIFTYBEES"}])
         rows = parse_networth(json.dumps(self.REPLY))
         res = import_classification(conn, rows, mapping=[{"ind_key": "K2", "isin": "INF0R8F01042"},
                                                          {"ind_key": "K3", "symbol": "NIFTYBEES"}])
@@ -60,7 +60,7 @@ class ClassificationTest(unittest.TestCase):
         g = dict(conn.execute("SELECT * FROM security WHERE symbol='GOODCO'").fetchone())
         self.assertEqual((g["asset_class"], g["market_cap_bucket"], g["is_etf"], g["ind_key"]),
                          ("equity", "small", 0, "K1"))
-        gold = dict(conn.execute("SELECT * FROM security WHERE symbol='GOLDCASE'").fetchone())
+        gold = dict(conn.execute("SELECT * FROM security WHERE symbol='GOLDDEMO'").fetchone())
         self.assertEqual((gold["asset_class"], gold["is_etf"], gold["market_cap_bucket"]), ("gold", 1, None))
         nb = dict(conn.execute("SELECT * FROM security WHERE symbol='NIFTYBEES'").fetchone())
         self.assertEqual(nb["is_etf"], 1)
@@ -113,16 +113,16 @@ class MonitorAndEtfTest(unittest.TestCase):
         for r in rows[-20:]:
             r["volume"] = 5000
         import_prices(conn, rows, symbol="FALLER", source="t")
-        import_prices(conn, prices("GOLDCASE", 20.0, 0.0004), symbol="GOLDCASE", source="t")
-        import_securities(conn, [{"symbol": "FALLER"}, {"symbol": "GOLDCASE"}])
-        conn.execute("UPDATE security SET asset_class='gold', is_etf=1 WHERE symbol='GOLDCASE'")
+        import_prices(conn, prices("GOLDDEMO", 20.0, 0.0004), symbol="GOLDDEMO", source="t")
+        import_securities(conn, [{"symbol": "FALLER"}, {"symbol": "GOLDDEMO"}])
+        conn.execute("UPDATE security SET asset_class='gold', is_etf=1 WHERE symbol='GOLDDEMO'")
         conn.execute("UPDATE security SET asset_class='equity', market_cap_bucket='small' WHERE symbol='FALLER'")
         import_holdings(conn, [{"symbol": "FALLER", "quantity": 100, "average_price": 400},
-                               {"symbol": "GOLDCASE", "quantity": 62, "average_price": 15}], "kite",
+                               {"symbol": "GOLDDEMO", "quantity": 62, "average_price": 15}], "kite",
                         as_of="2026-11-14")
         run = service.run(conn, c, AS_OF, record=False)
         sig = {s["symbol"]: s for s in run["signals"]}
-        self.assertEqual(sig["GOLDCASE"]["label"], "ETF")
+        self.assertEqual(sig["GOLDDEMO"]["label"], "ETF")
         types = {f["type"] for f in sig["FALLER"]["flags"]}
         self.assertTrue({"weak_trend", "deep_drawdown", "loss_from_cost", "volume_spike"} <= types, types)
         self.assertEqual(sig["FALLER"]["label"], "INSUFFICIENT_DATA")  # flags never create a label
@@ -135,7 +135,7 @@ class MonitorAndEtfTest(unittest.TestCase):
         self.assertIn("Allocation", html)
         self.assertIn("Monitoring mode", html)          # no company data anywhere
         self.assertNotIn("missing:", html)              # no per-row clutter
-        self.assertLess(html.index("FALLER"), html.index("GOLDCASE"))  # flagged stocks first
+        self.assertLess(html.index("FALLER"), html.index("GOLDDEMO"))  # flagged stocks first
 
 
 if __name__ == "__main__":

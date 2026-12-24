@@ -7,3 +7,4 @@ max_growth = 0.20          # cap on stage-1 growth
 growth_low_factor = 0.7    # low case = base growth x this, discount + 1%
 growth_high_factor = 1.2   # high case = base growth x this, discount - 1%
 pe_history_years = 10
+lender_max_roe = 0.20      # banks and NBFCs: cap on the ROE used in the return-over-book model

@@ -47,6 +47,8 @@ Columns: Transaction Date, Company Name, Exchange, Type, Quantity, Price, Remark
 | `Demerger-In-a:b` | Demerger lot: date unknown, cost unknown (to be apportioned per the company's notice) |
 | `Buy Trade` / `Sell Trade` | Imported only for a (date, stock) with no Trade Listing trade |
 
+**Splits and bonuses from any other source:** `corporate-action add SYMBOL --ex-date YYYY-MM-DD --kind split|bonus --ratio N`. The ratio is new shares per old share: 2 for a 1:1 bonus, or for a face value change from ₹10 to ₹5. `corporate-action suspected` lists share-count jumps that look unrecorded. Actions apply to tax lots in every account and to EPS, dividends and share counts.
+
 **Company names** are matched in this order:
 1. `name-map.csv`
 2. Exact normalised name.
@@ -110,6 +112,7 @@ Run `python3 tools/isa.py metrics` for the full catalogue:
 
 | Group | Metrics |
 |---|---|
+| Lenders (annual) | `advances`, `gnpa_pct`, `nnpa_pct`, `car_pct`, `nim_pct`, `roa_pct`, `cost_to_income_pct` |
 | Annual financials | `revenue`, `ebitda`, `ebit`, `pat`, `eps`, `total_equity`, `total_debt`, `cash`, `interest_expense`, `cfo`, `capex` (positive), `dividend_per_share`, `shares_outstanding` |
 | Working capital | `receivable_days`, `inventory_days`, `payable_days` |
 | Governance | `rpt_pct_revenue`, `auditor_qualified`, `auditor_resigned` |
