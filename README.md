@@ -42,7 +42,7 @@ python3 tools/isa.py import-holdings --source manual --file holdings.csv   # sym
 python3 tools/isa.py import-trades --source manual --file trades.csv       # symbol, trade_type, quantity, price, trade_date
 ```
 
-Common column names from brokers are recognised; see [data formats](docs/DATA_FORMATS.md). After that, `/daily` is the one command for each morning.
+Common column names from brokers are recognised; see [data formats](docs/DATA_FORMATS.md). After that, `/daily` is the one command for each morning. All the others are in [Commands](docs/COMMANDS.md).
 
 ## What works where
 
@@ -61,7 +61,8 @@ More in [SECURITY.md](SECURITY.md).
 
 ## Learn more
 
-- [Full guide](docs/GUIDE.md): every command, setup step and screen
+- **[Commands](docs/COMMANDS.md): every command, when to use it, and fixes for common errors**
+- [Full guide](docs/GUIDE.md): setup steps, data sources and screens
 - [Architecture](docs/ARCHITECTURE.md) and [data formats](docs/DATA_FORMATS.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
 

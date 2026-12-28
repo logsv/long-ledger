@@ -171,11 +171,9 @@ python3 tools/security_guards.py       # order tools blocked, secrets ignored
 **Notion (optional, for project memory).** Approve the `notion` server, sign in through `/mcp`, then run `/memory setup`.
 
 **5paisa**, once:
-1. Copy `.env.example` to `.env` and fill in `FIVEPAISA_USER_KEY`, `FIVEPAISA_USER_ID` and `FIVEPAISA_CLIENT_CODE` from the [Xstream dashboard](https://xstream.5paisa.com/dashboard). Register `http://127.0.0.1:8765/5paisa/callback` as the redirect URL if the dashboard allows it.
-2. Store the encryption key in the Keychain. The command prompts for it, so it never appears on screen or in shell history:
-   ```bash
-   security add-generic-password -s india-stock-analyzer -a fivepaisa_encryption_key -w
-   ```
+1. In your own terminal, run `python3 tools/isa.py fivepaisa setup`. It asks for the values shown on the [Xstream dashboard](https://xstream.5paisa.com/dashboard) and stores the encryption key in the Keychain. [Which value is which](COMMANDS.md#first-time-setup).
+2. Register `http://127.0.0.1:8765/5paisa/callback` as the redirect URL if the dashboard allows it.
+3. Run `python3 tools/isa.py fivepaisa login` each day you sync.
 
 **Trade history**, once: download into `data/imports/` and run `/import`. `.xlsx` and `.csv` files are read directly, and re-importing a file never creates duplicates.
 - **Kite:** Console → Reports → Tradebook → Equity. One file per financial year (01-04 to 31-03), back to your oldest holding.
@@ -271,58 +269,18 @@ python3 tools/isa.py memory replace --kind decision 1 "Keep the ledger in CSV an
 
 **Notion is optional.** After `/memory setup`, `/notion-sync` keeps a readable copy on your private page: a table with one row per stock, a page of evidence for each, and a project page with the current status, to-dos and decisions. Pages are rewritten in place, so they always show the present; the session log stays on your computer. Only stocks whose analysis changed are sent. Quantities, values, profit or loss, trades and tax are never included. What you write in the **My notes** column is copied back to the stock's local notes.
 
-## Slash commands
+## Commands
+
+Every slash command and terminal command, with examples and fixes for common errors, is in **[Commands](COMMANDS.md)**. The ones you'll use most:
 
 | Command | What it does |
 |---|---|
-| `/sync` | All three brokers, plus Kite indices and VIX, plus INDmoney classification, into the ledger |
-| `/dashboard [start\|status\|stop]` | Local dashboard on http://127.0.0.1:8770: holdings, trades, tax lots with filters, grouping, CSV and buttons |
-| `/portfolio` | Market regime, allocation and limits, labels, risk flags, tax waits |
-| `/report` | Writes the HTML report to `data/reports/` |
-| `/sell-review` | Holdings with triggers or flags, with lot-by-lot tax impact |
-| `/analyze SYMBOL` | Full breakdown for one stock: evidence, timing, flags, tax lots |
-| `/thesis SYMBOL` | Write or review checkable thesis conditions (used once company data exists) |
-| `/daily [--no-sync\|kite\|indmoney\|5paisa]` | Morning routine: sign-in check, sync, today's signals, and a summary of what changed since the last run |
-| `/research [new\|incomplete\|stale] [--top N] [--range A-B] [SYMBOLS or "company names"]` | Company financials, shareholding, pledge, auditor opinion, sector and news, company websites first, checked, cross-verified and stored with sources and origin |
-| `/verify [SYMBOLS]` | Cross-verify every pending fact from a different website, blind; only matches are confirmed |
-| `/import` | Load manual downloads from `data/imports/`: tradebooks, prices, company data, PDFs |
-| `/memory [recall\|save\|note\|setup]` | Project memory in a Notion page: decisions, status, open items, lessons (portfolio data only with your approval) |
-
-## Core CLI
-
-Claude calls the core through `tools/isa.py`. You can call it too. Every command prints JSON.
-
-```bash
-python3 tools/isa.py --help
-python3 tools/isa.py portfolio --no-record      # monitoring view without storing signals
-python3 tools/isa.py market                     # regime, indices, VIX, breadth, sector rotation
-python3 tools/isa.py tax                        # lots, terms, wait dates, exemption left
-python3 tools/isa.py report
-python3 tools/isa.py fivepaisa status           # then: fivepaisa login, fivepaisa sync
-python3 tools/isa.py import-classification --file data/imports/mcp/indmoney-networth-holdings-raw-<date>.json
-python3 tools/isa.py import-trades --source kite --file data/imports/tradebook-FY2025-26.xlsx
-python3 tools/isa.py import-trades --source fivepaisa --file data/imports/Tradelisting_<...>.xlsx
-python3 tools/isa.py import-5paisa-statement --file data/imports/EQUITY_Transaction_<...>.xlsx
-python3 tools/isa.py import-indmoney-tax --file "data/imports/consolidated_tax_report_2026-27.xlsx"
-python3 tools/isa.py research-targets --top 20     # what /research will fetch next
-python3 tools/isa.py research-targets --summary    # counts: new, incomplete (failed/partial), stale, current
-python3 tools/isa.py research-targets --only stale --range 1-20
-python3 tools/isa.py research-log --list          # recent research outcomes per stock
-python3 tools/isa.py research-targets "Demo Motors" DEMOPUMP
-python3 tools/isa.py coverage                      # company data per holding
-python3 tools/isa.py scorecard --compact           # 12 long-investor metrics + your return/yr per stock
-python3 tools/isa.py daily                         # day change, label changes, new flags, limits, tax dates
-python3 tools/isa.py sell-check [SYMBOLS]          # four sell checks + tax if sold now (--history for score history)
-python3 tools/isa.py check-facts --symbol DEMOPUMP
-python3 tools/isa.py confirm-facts --source DEMOPUMP-AR-FY2026
-python3 tools/isa.py watch add HDFCBANK
-python3 tools/isa.py decision HDFCBANK held --note "reviewed after results"
-python3 tools/isa.py corporate-action suspected    # share-count jumps that look like unrecorded splits or bonuses
-python3 tools/isa.py corporate-action add DEMOPUMP --ex-date 2026-08-24 --kind bonus --ratio 2
-python3 tools/isa.py backtest                      # past labels vs what the price did next
-python3 tools/isa.py demo                          # made-up portfolio in data/demo
-python3 tools/isa.py audit verify
-```
+| `/daily` | Morning routine: sync, score, and a summary of what changed |
+| `/sync` | Update holdings, trades and prices from your brokers |
+| `/import` | Load tradebooks and other files from `data/imports/` |
+| `/portfolio` | Labels, limits, flags and tax waits |
+| `/analyze SYMBOL` | Everything behind one stock's label |
+| `/sell-review` | Holdings worth a sell or trim review, with tax |
 
 File formats are described in [docs/DATA_FORMATS.md](DATA_FORMATS.md).
 

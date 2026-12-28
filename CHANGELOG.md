@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **[Command reference](docs/COMMANDS.md):** every slash and terminal command in one page, with when to use each, examples and fixes for common errors.
 - **Your data is now plain files** in `data/ledger/`: CSV for records, JSON for company facts and analysis. Results are the same as before. Run `isa.py migrate-files` once to move an old `data/isa.db`; it checks every record and keeps the old file in `data/backups/`.
 - **Project memory in Markdown** (`data/memory/`, `isa.py memory`), including notes per stock.
 - **`/notion-sync`:** keeps a readable copy of stock analysis on your private Notion page and brings your notes back. It never sends quantities, values, trades or tax.
