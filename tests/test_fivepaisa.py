@@ -8,6 +8,7 @@ import urllib.request
 from datetime import date, datetime
 
 from fixtures import db
+from isa.importers.broker import import_trades
 from isa.brokers import fivepaisa as fp
 from isa.brokers.keychain import MemoryStore
 
@@ -33,9 +34,9 @@ class FakeTransport:
             ]}}).encode()
         if path.endswith("V1/TradeBook"):
             return 200, json.dumps({"head": {}, "body": {"Status": 0, "TradeBookDetail": [
-                {"ScripName": "ITC", "BuySell": "B", "Qty": 10, "Rate": 405, "DelvIntra": "D",
+                {"ScripName": "ITC", "BuySell": "B", "Qty": 10, "Rate": 405, "DelvIntra": "D", "TradeType": "ON",
                  "ExchangeTradeID": "E1", "ExchangeTradeTime": "/Date(1763181000000+0530)/", "Exch": "N"},
-                {"ScripName": "SBIN", "BuySell": "B", "Qty": 5, "Rate": 800, "DelvIntra": "I",
+                {"ScripName": "SBIN", "BuySell": "B", "Qty": 5, "Rate": 800, "DelvIntra": "I", "TradeType": "ON",
                  "ExchangeTradeID": "E2", "ExchangeTradeTime": "/Date(1763181000000+0530)/", "Exch": "N"},
             ]}}).encode()
         if "/V2/historical/" in path:
@@ -126,6 +127,14 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(hist[0][2]["Authorization"], "bearer jwt")
         self.assertTrue(all(c[1].startswith(("https://Openapi.5paisa.com/", "https://openapi.5paisa.com/"))
                             for c in t.calls))
+
+    def test_side_comes_from_buysell_not_tradetype(self):
+        conn = db()
+        rows = [{"ScripName": "DEMOPUMP", "BuySell": side, "Qty": 1, "Rate": 10, "DelvIntra": "D", "TradeType": "ON",
+                 "ExchangeTradeID": f"T{side}", "ExchangeTradeTime": "/Date(1763181000000+0530)/"} for side in "BS"]
+        res = import_trades(conn, rows, "fivepaisa")
+        self.assertEqual((res["stored"], res["skipped"]), (2, []))
+        self.assertEqual([r[0] for r in conn.execute("SELECT side FROM trade ORDER BY side")], ["BUY", "SELL"])
 
     def test_historical_falls_back_to_post(self):
         conn = db()

@@ -24,7 +24,8 @@ SELL_QTY = ("Sell Qty", "sell_quantity")
 LAST = ("last_price", "ltp", "CurrentPrice", "current_price", "close_price")
 TRADE_ID = ("trade_id", "ExchangeTradeID", "exchange_trade_id", "TradeID", "Trade No")
 ORDER_ID = ("order_id", "ExchOrderID", "Order No")
-SIDE = ("transaction_type", "side", "trade_type", "BuySell", "buy_sell", "type")
+# BuySell comes before trade_type: 5paisa's trade book also has TradeType ("ON"), which is not a side.
+SIDE = ("transaction_type", "side", "BuySell", "trade_type", "type")
 TRADE_DATE = ("trade_date", "Trade Date", "fill_timestamp", "exchange_timestamp", "ExchangeTradeTime",
               "order_execution_time", "order_timestamp", "date", "timestamp")
 PRODUCT = ("product", "DelvIntra", "segment")

@@ -758,6 +758,8 @@ def cmd_fivepaisa(conn, cfg, args, store=None, ask=None):
             return {"logged_in": True, **res}
         if args.action == "logout":
             return {"logged_out": client.logout()}
+        if args.action == "trades":  # look at today's rows; stores nothing
+            return {"trades": [{k: v for k, v in r.items() if "client" not in k.lower()} for r in client.trade_book()]}
         res = fp.sync(conn, client, prices=not args.no_prices)
         audit.append(conn, "import", {"kind": "fivepaisa_sync", "holdings": res["holdings"],
                                       "trades": res["trades"],
@@ -1097,8 +1099,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("symbol")
     s.add_argument("action", choices=DECISIONS)
     s.add_argument("--note")
-    s = sub.add_parser("fivepaisa", help="5paisa read-only API: setup (in your terminal), status, login, token, sync, logout")
-    s.add_argument("action", choices=("setup", "status", "login", "token", "sync", "logout"))
+    s = sub.add_parser("fivepaisa", help="5paisa read-only API: setup (in your terminal), status, login, token, trades, sync, logout")
+    s.add_argument("action", choices=("setup", "status", "login", "token", "trades", "sync", "logout"))
     s.add_argument("--no-browser", action="store_true", help="print the login URL instead of opening it")
     s.add_argument("--timeout", type=int, default=300, help="seconds to wait for the login redirect")
     s.add_argument("--no-prices", action="store_true", help="skip daily price download")

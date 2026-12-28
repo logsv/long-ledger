@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- **`isa.py fivepaisa trades`:** shows today's 5paisa trades without storing them.
 - **[Command reference](docs/COMMANDS.md):** every slash and terminal command in one page, with when to use each, examples and fixes for common errors.
 - **Your data is now plain files** in `data/ledger/`: CSV for records, JSON for company facts and analysis. Results are the same as before. Run `isa.py migrate-files` once to move an old `data/isa.db`; it checks every record and keeps the old file in `data/backups/`.
 - **Project memory in Markdown** (`data/memory/`, `isa.py memory`), including notes per stock.
@@ -47,6 +48,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The README is a short quickstart; the details are in `docs/GUIDE.md`.
 
 ### Fixed
+- **5paisa trades were skipped on sync** when 5paisa sent a `TradeType` column: the buy or sell side now comes from `BuySell`.
 - **Splits and bonuses no longer distort per-share figures.** EPS, dividends, share counts and prices are put on today's share basis using recorded splits and bonuses, so P/E, growth, dilution and P/E history compare like with like. A figure the company already restated is not adjusted twice. Per-share thesis conditions written before a split are scaled too.
   - A share-count jump without matching new equity is treated as an unrecorded split or bonus: growth, dilution and P/E history across it are left unscored, with a note. `isa.py corporate-action suspected` lists them; `corporate-action add` records one.
 - **The intrinsic-value range now subtracts net debt.** Before, debt had no effect on it. Without a debt figure there is no range.
