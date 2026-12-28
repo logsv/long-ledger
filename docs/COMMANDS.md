@@ -174,6 +174,7 @@ python3 tools/isa.py portfolio --no-record      # look under "reconciliation"
 | `fivepaisa login [--no-browser]` | Opens 5paisa's sign-in page |
 | `fivepaisa status` | Whether you are signed in, and until when |
 | `fivepaisa sync [--no-prices]` | Gets 5paisa holdings, today's trades and prices |
+| `fivepaisa trades` | Shows today's 5paisa trades as 5paisa sends them; stores nothing |
 | `fivepaisa token` | Finishes a `--no-browser` login (own terminal only) |
 | `fivepaisa logout` | Ends the session |
 | `demo` | Builds a made-up portfolio to try things on |
