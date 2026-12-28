@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from . import audit, service
-from .config import ROOT, Config, db_path, load_dotenv
+from .config import ROOT, Config, ledger_path, load_dotenv
 from .engine import scoring
 from .importers import broker, classification, facts, market
 from .importers.common import ImportError_, load_file, load_records, parse_date
@@ -21,6 +21,10 @@ from .report import render
 from .storage.db import connect, ensure_security, normalize_symbol
 from .tax import build_lots, tax_view
 
+OLD_DATABASE = ROOT / "data" / "isa.db"
+NO_LEDGER = {"migrate-files", "demo", "apify-token", "memory", "fetch-docs"}
+READ_ONLY = {"notion", "backtest", "tax", "sell-check", "cross-check", "audit", "setup-status", "metrics", "coverage",
+             "scorecard", "pending-facts", "check-facts", "verify-targets", "research-targets"}
 DECISIONS = ("bought", "sold", "trimmed", "added", "held", "ignored", "other")
 
 
@@ -41,7 +45,7 @@ def _as_of(args) -> date:
 
 
 def cmd_init(conn, cfg, args):
-    return {"database": str(db_path()), "schema": "ok"}
+    return {"ledger": str(ledger_path()), "schema": "ok"}
 
 
 def _import(conn, kind, fn, args, **kw):
@@ -76,6 +80,52 @@ def cmd_import_securities(conn, cfg, args):
 
 def cmd_import_facts(conn, cfg, args):
     return _import(conn, "facts", facts.import_facts, args, source=args.source, extracted_by=args.extracted_by)
+
+
+def _documents_dir() -> Path:
+    return ledger_path().parent / "imports" / "research" / "docs"
+
+
+def cmd_fetch_docs(conn, cfg, args, opener=None):
+    """Download a company's own PDFs and keep only the useful pages as text, for document-reader."""
+    from .importers import documents
+    specs = json.loads(_read_input(args.file)[0])
+    if not isinstance(specs, list) or not specs or not all(isinstance(s, dict) for s in specs):
+        raise ValueError('expected a list: [{"id": "AR-FY2026", "url": "https://...", "published_at": "YYYY-MM-DD"}]')
+    try:
+        return documents.fetch_documents(normalize_symbol(args.symbol), specs, args.site, _documents_dir(),
+                                         cfg.thresholds["documents"], tuple(args.host or ()), opener=opener)
+    except documents.DocumentError as exc:
+        return {"error": str(exc)}
+
+
+def cmd_import_doc_facts(conn, cfg, args):
+    """Store document-reader's CSV rows as pending facts; numbers not printed on the cited page are refused."""
+    from .importers import documents
+    text, name = _read_input(args.file)
+    symbol = normalize_symbol(args.symbol)
+    try:
+        good, refused = documents.import_rows(symbol, load_records(text), _documents_dir())
+    except documents.DocumentError as exc:
+        return {"error": str(exc)}
+    new, unchanged = [], 0
+    for f in good:
+        old = conn.execute("SELECT value FROM fundamental_fact WHERE symbol = ? AND metric = ? AND period_end = ?"
+                           " AND source = ? AND confirmed = 1",
+                           (symbol, f["metric"], f["period_end"], f["source"])).fetchone()
+        if old is None:
+            new.append(f)
+        elif abs(old["value"] - f["value"]) < 1e-9:
+            unchanged += 1
+        else:  # importing it would silently un-confirm the stored row
+            refused.append({"metric": f["metric"], "period_end": f["period_end"],
+                            "reason": f"differs from the confirmed {old['value']} from the same document"})
+    res = facts.import_facts(conn, new, source="research", extracted_by="llm", file_name=name)
+    audit.append(conn, "import", {"kind": "doc_facts", "symbol": symbol, "stored": res["stored"],
+                                  "refused": len(refused)})
+    conn.commit()
+    return {"symbol": symbol, "stored_pending": res["stored"], "already_confirmed": unchanged,
+            "refused": refused + res["skipped"], "sources": sorted({f["source"] for f in new})}
 
 
 def cmd_import_classification(conn, cfg, args):
@@ -510,12 +560,18 @@ def cmd_sell_check(conn, cfg, args):
             "ltcg_exemption_remaining": run["tax"]["ltcg_exemption_remaining"]}
 
 
+def cmd_migrate_files(conn, cfg, args):
+    """Copy an old SQLite database into ledger files, check the copy, then set the old file aside."""
+    from .storage.migrate_files import migrate_database
+    return migrate_database(Path(args.source).expanduser() if args.source else OLD_DATABASE, ledger_path())
+
+
 def cmd_demo(conn, cfg, args):
     """Build a made-up portfolio in its own database and write its report. Your data is not touched."""
     from . import charts, demo, sellcheck
-    path = ROOT / "data" / "demo.db"
-    if db_path().resolve() == path.resolve():
-        raise ImportError_("ISA_DB_PATH points at the demo database: unset it first")
+    path = ROOT / "data" / "demo"
+    if ledger_path().resolve() == path.resolve():
+        raise ImportError_("ISA_DATA_DIR points at the demo ledger: unset it first")
     c = demo.build(path)
     try:
         run = service.run(c, cfg, date.today(), record=True)
@@ -526,10 +582,57 @@ def cmd_demo(conn, cfg, args):
                               sell=charts.sell_review_table(sellcheck.sell_candidates(c, cfg, run, as_of))), encoding="utf-8")
     finally:
         c.close()
-    return {"note": "every company, price and trade here is made up", "database": str(path), "report": str(out),
+    return {"note": "every company, price and trade here is made up", "ledger": str(path), "report": str(out),
             "labels": {s["symbol"]: s["label"] for s in run["signals"]},
             "next": ["python3 tools/dashboard.py --demo",
-                     "ISA_DB_PATH=data/demo.db python3 tools/isa.py analyze DEMOPUMP"]}
+                     "ISA_DATA_DIR=data/demo python3 tools/isa.py analyze DEMOPUMP"]}
+
+
+def cmd_memory(conn, cfg, args):
+    """Project memory in Markdown files under data/memory/."""
+    from . import memory
+    root = memory.folder(ledger_path())
+    if args.action == "add":
+        symbol = normalize_symbol(args.symbol) if args.symbol else None
+        text = " ".join(args.text) if args.text else sys.stdin.read()
+        return {"saved": str(memory.add(root, args.kind, text, symbol))}
+    if args.action == "done":
+        return {"done": memory.complete(root, int(args.text[0]))}
+    if args.action in ("replace", "remove"):
+        symbol = normalize_symbol(args.symbol) if args.symbol else None
+        n = int(args.text[0])
+        if args.action == "remove":
+            return {"removed": memory.remove(root, args.kind, n, symbol)}
+        return {"replaced": memory.replace(root, args.kind, n, " ".join(args.text[1:]), symbol)}
+    if args.symbol:
+        return {"symbol": normalize_symbol(args.symbol), "notes": memory.entries(root, "stock", normalize_symbol(args.symbol))}
+    return memory.show(root, args.last)
+
+
+def cmd_notion(conn, cfg, args):
+    """Prepare what /notion-sync sends, and remember what was sent. This command never uses the network."""
+    from . import memory, notion_export as nx
+    path, root = ledger_path().parent / "notion-state.json", memory.folder(ledger_path())
+    state = nx.load_state(path)
+    if args.action == "plan":
+        run = service.run(conn, cfg, date.today(), record=False)
+        symbols = [normalize_symbol(s) for s in args.symbols] or None
+        return {"database_url": state["database_url"], "data_source": state["data_source"],
+                **nx.plan(conn, run["signals"], state, symbols, args.limit, args.all),
+                "overview": nx.overview(root, state)}
+    if args.action == "status":
+        return {"database_url": state["database_url"], "data_source": state["data_source"],
+                "pages": {s: p["page_id"] for s, p in state["pages"].items()}, "overview_sent": bool(state["overview_fingerprint"])}
+    body = json.loads(sys.stdin.read())
+    if args.action == "sent":
+        for k in ("database_url", "data_source", "overview_fingerprint"):
+            state[k] = body.get(k) or state[k]
+        for p in body.get("pages", []):
+            nx.mark_sent(state, normalize_symbol(p["symbol"]), p["page_id"], p["fingerprint"])
+        state.pop("memory_sent", None)
+        nx.save_state(path, state)
+        return {"pages": len(state["pages"]), "overview_sent": bool(state["overview_fingerprint"])}
+    return {"new_notes": [s for s, text in body.items() if nx.save_my_notes(root, normalize_symbol(s), text)]}
 
 
 def cmd_backtest(conn, cfg, args):
@@ -726,7 +829,7 @@ def cmd_apify_fundamentals(conn, cfg, args, store=None, opener=None, today=None)
         items = af.run_actor(actor_input, token, settings, **({"opener": opener} if opener else {}))
     except af.ApifyError as exc:
         return {"error": str(exc), **plan}
-    raw = af.save_raw(items, db_path().parent / "imports" / "apify", datetime.now())
+    raw = af.save_raw(items, ledger_path().parent / "imports" / "apify", datetime.now())
     found, skipped, comparison = af.to_facts(items, symbols, today or date.today())
     res = af.store(conn, found, file_name=raw.name)
     audit.append(conn, "import", {"kind": "apify_fundamentals", "file": raw.name, "symbols": len(symbols),
@@ -803,7 +906,7 @@ def cmd_tradingview(conn, cfg, args, store=None, opener=None, now=None):
     except tv.apify_client.ApifyError as exc:
         return {"error": str(exc), **plan}
     now_ist = (now or datetime.now(IST)).astimezone(IST)
-    raw = af.save_raw(items, db_path().parent / "imports" / "tradingview", now_ist, prefix="screener")
+    raw = af.save_raw(items, ledger_path().parent / "imports" / "tradingview", now_ist, prefix="screener")
     checks, skipped = tv.cross_check(conn, items, symbols, float(settings["tolerance_pct"]),
                                      now_ist.isoformat(timespec="seconds"))
     prices = {"stored": [], "skipped": [{"symbol": None, "reason": "--no-prices"}]} if args.no_prices else \
@@ -852,7 +955,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="isa", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("init", help="create or migrate the database")
+    sub.add_parser("init", help="create the ledger folder")
     s = sub.add_parser("import-holdings", help="broker holdings JSON/CSV (file or stdin)")
     s.add_argument("--source", required=True, choices=broker.SOURCES)
     s.add_argument("--as-of")
@@ -872,6 +975,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--source", required=True, help="e.g. screener-export, annual-report-FY26")
     s.add_argument("--extracted-by", choices=facts.EXTRACTED_BY, default="import")
     s.add_argument("--file")
+    s = sub.add_parser("fetch-docs", help="download a company's own PDFs and keep only the useful pages, as text")
+    s.add_argument("symbol")
+    s.add_argument("--site", required=True, help="the company's official domain, e.g. example.com")
+    s.add_argument("--host", action="append", help="the company's own file host, if it is on another domain")
+    s.add_argument("--file", help='JSON list of {"id", "url", "published_at"[, "file": local PDF]} (default: stdin)')
+    s = sub.add_parser("import-doc-facts", help="store document-reader's CSV rows, checked against the cited pages")
+    s.add_argument("symbol")
+    s.add_argument("--file", help="CSV: metric,period_end,value,doc,page,note (default: stdin)")
     s = sub.add_parser("import-classification", help="INDmoney net-worth/holdings reply: asset class, market cap, ETF")
     s.add_argument("--file")
     s.add_argument("--map", help="JSON/CSV of ind_key -> symbol (or isin) from INDmoney's lookup tool")
@@ -929,7 +1040,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("add", "remove", "list"))
     s.add_argument("symbol", nargs="?")
     s.add_argument("--note")
-    sub.add_parser("demo", help="made-up portfolio in data/demo.db with a report, to try the tool")
+    s = sub.add_parser("memory", help="project memory in Markdown: show, add, replace or remove an entry, tick an open item")
+    s.add_argument("action", choices=("show", "add", "replace", "remove", "done"))
+    s.add_argument("text", nargs="*", help="add: the entry (or stdin); replace: number and new text; remove, done: the number")
+    s.add_argument("--kind", choices=("status", "decision", "todo", "lesson", "log", "stock"), default="log")
+    s.add_argument("--symbol", help="for stock notes")
+    s.add_argument("--last", type=int, default=10)
+    s = sub.add_parser("notion", help="for /notion-sync: plan what to send (analysis only), and record what was sent")
+    s.add_argument("action", choices=("plan", "sent", "notes", "status"))
+    s.add_argument("symbols", nargs="*")
+    s.add_argument("--limit", type=int, default=0, help="at most N stocks")
+    s.add_argument("--all", action="store_true", help="include unchanged stocks")
+    s = sub.add_parser("migrate-files", help="move an old SQLite database (data/isa.db) into ledger files, with checks")
+    s.add_argument("--from", dest="source", help="the old .db file (default: data/isa.db)")
+    sub.add_parser("demo", help="made-up portfolio in data/demo with a report, to try the tool")
     s = sub.add_parser("backtest", help="replay past labels and compare the returns that followed with the index")
     s.add_argument("--start", help="first label date, YYYY-MM-DD (default: 300 days into the index history)")
     s.add_argument("--end", help="last price date to use")
@@ -1012,6 +1136,8 @@ def _validate(args, p: argparse.ArgumentParser) -> None:
             p.error("corporate-action add SYMBOL --ex-date YYYY-MM-DD --kind split|bonus --ratio N")
         if args.action == "remove" and args.id is None:
             p.error("corporate-action remove --id N")
+    if args.cmd == "memory" and args.action in ("done", "replace", "remove") and not (args.text and args.text[0].isdigit()):
+        p.error(f"memory {args.action} N")
     if args.cmd == "thesis":
         if args.action == "add" and None in (args.symbol, args.metric, args.op, args.threshold):
             p.error("thesis add SYMBOL METRIC OP THRESHOLD")
@@ -1029,8 +1155,13 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:  # includes TOML syntax errors
         _print({"error": f"settings: {exc}"})
         return 2
-    conn = connect(db_path())
+    conn = None
     try:
+        if args.cmd not in NO_LEDGER:
+            path = ledger_path()
+            if OLD_DATABASE.is_file() and path == ROOT / "data" / "ledger" and not path.exists():
+                raise ValueError("your data is still in data/isa.db: run `python3 tools/isa.py migrate-files` once")
+            conn = connect(path, read_only=args.cmd in READ_ONLY)
         handler = globals()["cmd_" + args.cmd.replace("-", "_")]
         result = handler(conn, cfg, args)
         _print(result)
@@ -1039,7 +1170,8 @@ def main(argv: list[str] | None = None) -> int:
         _print({"error": str(exc)})
         return 2
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""SQLite storage: schema, migrations and connection helper."""
+"""Schema, migrations and the connection helper. The data itself is kept in files (files.py)."""
 
 from __future__ import annotations
 
@@ -219,8 +219,18 @@ CREATE INDEX IF NOT EXISTS idx_signal_symbol ON signal(symbol, as_of);
 """
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
-    """Open the database, creating and migrating it when needed."""
+def is_database_file(path: Path | str) -> bool:
+    return str(path) == ":memory:" or Path(path).suffix in (".db", ".sqlite")
+
+
+def connect(path: Path | str, read_only: bool = False) -> sqlite3.Connection:
+    """Open the ledger folder at `path` (see files.py), creating it when needed.
+
+    A path ending in .db, or ":memory:", opens a plain SQLite database instead.
+    """
+    if not is_database_file(path):
+        from .files import open_ledger
+        return open_ledger(Path(path), migrate, read_only)
     path = Path(path)
     if str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)

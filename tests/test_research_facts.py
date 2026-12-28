@@ -46,10 +46,10 @@ class FactChecksTest(unittest.TestCase):
         from contextlib import redirect_stdout
         from isa.importers.broker import import_holdings
         with tempfile.TemporaryDirectory() as d:
-            os.environ["ISA_DB_PATH"] = d + "/t.db"
+            os.environ["ISA_DATA_DIR"] = d + "/ledger"
             try:
                 from isa.storage.db import connect
-                conn = connect(d + "/t.db")
+                conn = connect(d + "/ledger")
                 import_holdings(conn, [{"symbol": "AAA", "quantity": 10, "last_price": 100},
                                        {"symbol": "BBB", "quantity": 1, "last_price": 100}], "kite", as_of="2026-11-14")
                 conn.commit()
@@ -61,7 +61,7 @@ class FactChecksTest(unittest.TestCase):
                 self.assertEqual([t["symbol"] for t in out["targets"]], ["AAA", "BBB"])
                 self.assertEqual(out["targets"][0]["needs"], "full history")
             finally:
-                os.environ.pop("ISA_DB_PATH", None)
+                os.environ.pop("ISA_DATA_DIR", None)
 
 
     def test_unofficial_facts_never_auto_confirm(self):
@@ -100,9 +100,9 @@ class FactChecksTest(unittest.TestCase):
         self.assertEqual(coverage.expected_shareholding_quarter(date(2026, 10, 20)), "2026-06-30")
         self.assertEqual(coverage.expected_shareholding_quarter(date(2026, 10, 22)), "2026-09-30")
         with tempfile.TemporaryDirectory() as d:
-            os.environ["ISA_DB_PATH"] = d + "/t.db"
+            os.environ["ISA_DATA_DIR"] = d + "/ledger"
             try:
-                conn = connect(d + "/t.db")
+                conn = connect(d + "/ledger")
                 import_holdings(conn, [{"symbol": s, "quantity": q, "last_price": 100}
                                        for s, q in (("AAA", 30), ("BBB", 20), ("CCC", 10))], "kite", as_of="2026-11-14")
                 rows = [{"symbol": "AAA", "metric": m, "period_end": f"{y}-03-31", "published_at": f"{y}-08-01",
@@ -125,7 +125,7 @@ class FactChecksTest(unittest.TestCase):
                 self.assertEqual([x["symbol"] for x in t["targets"]], ["AAA"])
                 self.assertEqual(run("research-log", "bbb", "--list")["runs"][0]["outcome"], "failed")
             finally:
-                os.environ.pop("ISA_DB_PATH", None)
+                os.environ.pop("ISA_DATA_DIR", None)
 
 
 if __name__ == "__main__":

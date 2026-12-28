@@ -8,7 +8,7 @@ allowed-tools: Bash(python3 tools/dashboard.py:*), Bash(python3 tools/isa.py:*)
 
 # /dashboard: start, check or stop the local dashboard
 
-The dashboard is a live browser view of the database: Overview, Holdings, Trades, Tax lots and Data quality, with filters, grouping, CSV export and buttons. The server is `python3 tools/dashboard.py`, built from the Python standard library plus the vendored Tabulator. Details are in `[building.md](building.md)`.
+The dashboard is a live browser view of the ledger: Overview, Holdings, Trades, Tax lots and Data quality, with filters, grouping, CSV export and buttons. The server is `python3 tools/dashboard.py`, built from the Python standard library plus the vendored Tabulator. Details are in `[building.md](building.md)`.
 
 `$ARGUMENTS`:
 - empty or `start`: start the dashboard

@@ -127,9 +127,9 @@ class SplitTest(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 code = cli.main(["corporate-action", *a])
             return code, json.loads(out.getvalue())
-        old = os.environ.get("ISA_DB_PATH")
+        old = os.environ.get("ISA_DATA_DIR")
         with tempfile.TemporaryDirectory() as t:
-            os.environ["ISA_DB_PATH"] = t + "/t.db"
+            os.environ["ISA_DATA_DIR"] = t + "/ledger"
             try:
                 add = ("add", "abc", "--ex-date", "2026-08-24", "--kind", "bonus", "--ratio", "2")
                 self.assertTrue(run(*add)[1]["added"])
@@ -140,9 +140,9 @@ class SplitTest(unittest.TestCase):
                 run("remove", "--id", str(rows[0]["id"]))
                 self.assertEqual(run("list")[1], [])
             finally:
-                os.environ.pop("ISA_DB_PATH")
+                os.environ.pop("ISA_DATA_DIR")
                 if old is not None:
-                    os.environ["ISA_DB_PATH"] = old
+                    os.environ["ISA_DATA_DIR"] = old
 
 
 if __name__ == "__main__":

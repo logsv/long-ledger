@@ -2,7 +2,7 @@
 
 ## Setup
 
-- Python 3.12 or newer. The core uses only the standard library: `sqlite3`, `tomllib`, `argparse`.
+- Python 3.12 or newer. The core uses only the standard library: `sqlite3` (in memory only), `tomllib`, `argparse`.
 - No install step. `tools/isa.py` adds `src/` to the import path.
 
 ## Before every commit

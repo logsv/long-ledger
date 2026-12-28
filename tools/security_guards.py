@@ -12,6 +12,7 @@
    wildcard, and skills with side effects run only when the user types them.
 7. Subagents declare an explicit tool list without Write/Edit/Bash, only the
    two web researchers may fetch, and every subagent has a maxTurns limit.
+8. The PDF downloader (fetch-docs) reaches only the official site, over https.
 """
 
 from __future__ import annotations
@@ -152,6 +153,25 @@ def check_apify_allowlist(errors: list[str]) -> None:
             errors.append(f"{f.relative_to(ROOT)}: Apify calls belong only in importers/apify_client.py")
 
 
+def check_document_fetcher(errors: list[str]) -> None:
+    """fetch-docs contacts only the official site over https, never a denied domain, and keeps certificate checks."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from isa.importers import documents
+    denied = {e[len("WebFetch(domain:"):-1] for e in REQUIRED_DENY if e.startswith("WebFetch(domain:")}
+    bad = [(f"https://www.{d}/a.pdf", d, (f"www.{d}",)) for d in sorted(denied)]
+    bad += [("http://example.com/a.pdf", "example.com", ()), ("https://other.com/a.pdf", "example.com", ()),
+            ("https://127.0.0.1/a.pdf", "127.0.0.1", ())]
+    for url, site, hosts in bad:
+        try:
+            documents.check_url(url, site, hosts, denied)
+        except documents.DocumentError:
+            continue
+        errors.append(f"documents.py: check_url allows {url}")
+    if re.search(r"_create_unverified_context|CERT_NONE|check_hostname",
+                 (ROOT / "src" / "isa" / "importers" / "documents.py").read_text(encoding="utf-8")):
+        errors.append("documents.py: certificate checks must stay on")
+
+
 # Skills that write data, call brokers, fetch the web or start servers: user-typed only.
 SIDE_EFFECT_SKILLS = {"daily", "sync", "import", "research", "verify", "dashboard", "thesis", "memory"}
 WEB_AGENTS = {"company-researcher", "fact-verifier"}
@@ -237,7 +257,8 @@ def check_agents(errors: list[str]) -> None:
 def main() -> int:
     errors: list[str] = []
     for check in (check_settings, check_mcp, check_gitignore, check_no_order_code, check_fivepaisa_allowlist,
-                  check_skills, check_agents, check_apify_allowlist, check_dashboard, check_addons_off):
+                  check_skills, check_agents, check_apify_allowlist, check_dashboard, check_addons_off,
+                  check_document_fetcher):
         try:
             check(errors)
         except (OSError, json.JSONDecodeError) as exc:

@@ -23,6 +23,8 @@ Each fact records its `origin`. Use the highest tier that has the number.
    - to identify the official site, NSE symbol, ISIN, sector and industry (check them on a fetched page when you can);
    - for numbers it is confident about but could not find on any page. These are marked `origin: "model"` and are never used until a real document matches them.
 
+**How company PDFs are read:** `python3 tools/isa.py fetch-docs` downloads them from the official site (or the company's own file host) and keeps the useful pages as text; the `document-reader` agent reads those. The command uses https with certificate checks, follows robots.txt, refuses denied domains and does not retry a refusal. Do not fetch a refused document another way. It is for the company's own documents only, never for third-party sites.
+
 Other rules:
 - Retry a failing site at most once, then move on.
 - Skip any page whose terms say automated access or scraping is not allowed.

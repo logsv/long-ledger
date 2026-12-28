@@ -42,7 +42,7 @@ python3 tools/isa.py import-holdings --source manual --file holdings.csv   # sym
 python3 tools/isa.py import-trades --source manual --file trades.csv       # symbol, trade_type, quantity, price, trade_date
 ```
 
-Common column names from brokers are recognised; see [data formats](docs/DATA_FORMATS.md). After that, `/daily` is the one command for each morning.
+Common column names from brokers are recognised; see [data formats](docs/DATA_FORMATS.md). After that, `/daily` is the one command for each morning. All the others are in [Commands](docs/COMMANDS.md).
 
 ## What works where
 
@@ -54,14 +54,15 @@ Common column names from brokers are recognised; see [data formats](docs/DATA_FO
 ## Safety
 
 - **It cannot place orders.** Order tools are denied, the code has no order calls, and a [safety guard](tools/security_guards.py) checks this on every push.
-- **Your data stays with you.** The database, imports, reports and settings are git-ignored. The dashboard listens on 127.0.0.1 only. What you ask Claude to read is processed by Claude, and `/research` searches the web by company name.
+- **Your data stays with you.** Your records are plain CSV and JSON files on your computer, git-ignored with your imports, reports and settings. The dashboard listens on 127.0.0.1 only. What you ask Claude to read is processed by Claude, and `/research` searches the web by company name.
 - **Optional add-ons are off by default.** Read the note in `config/thresholds.toml` before turning one on.
 
 More in [SECURITY.md](SECURITY.md).
 
 ## Learn more
 
-- [Full guide](docs/GUIDE.md): every command, setup step and screen
+- **[Commands](docs/COMMANDS.md): every command, when to use it, and fixes for common errors**
+- [Full guide](docs/GUIDE.md): setup steps, data sources and screens
 - [Architecture](docs/ARCHITECTURE.md) and [data formats](docs/DATA_FORMATS.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
 

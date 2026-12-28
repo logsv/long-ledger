@@ -20,7 +20,7 @@ class WebTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        db = Path(cls.tmp.name) / "t.db"
+        db = Path(cls.tmp.name) / "ledger"
         conn = connect(db)
         import_prices(conn, prices("AAA", 100.0, 0.0005), symbol="AAA", source="t")
         import_holdings(conn, [{"symbol": "AAA", "quantity": 10, "average_price": 90}], "kite", as_of="2026-11-14")

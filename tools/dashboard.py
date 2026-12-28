@@ -21,9 +21,9 @@ if __name__ == "__main__":
     p.add_argument("--demo", action="store_true", help="show the made-up portfolio from `isa.py demo`")
     a = p.parse_args()
     if a.demo:
-        demo_db = Path(__file__).resolve().parent.parent / "data" / "demo.db"
-        if not demo_db.is_file():
+        demo = Path(__file__).resolve().parent.parent / "data" / "demo"
+        if not (demo / "ledger.json").is_file():
             p.error("run `python3 tools/isa.py demo` first")
-        os.environ["ISA_DB_PATH"] = str(demo_db)
+        os.environ["ISA_DATA_DIR"] = str(demo)
     load_dotenv()
     serve(a.port, open_browser=not a.no_browser)

@@ -1,12 +1,13 @@
 """A made-up portfolio, so you can try the reports without connecting a broker.
 
-Every company, price and trade is invented. The demo lives in its own database
-(data/demo.db) and never touches your data.
+Every company, price and trade is invented. The demo lives in its own folder
+(data/demo) and never touches your data.
 """
 
 from __future__ import annotations
 
 import random
+import shutil
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ from .importers.broker import import_holdings, import_trades
 from .importers.facts import import_facts
 from .importers.market import import_prices, import_securities
 from .storage.db import connect
+from .storage.files import MARKER
 
 # symbol, name, sector, industry, price today, yearly drift, revenue growth, margin, margin step, debt, pledge
 COMPANIES = [
@@ -45,11 +47,12 @@ def _annual(sym: str, years: list[int], values) -> list[dict]:
 
 
 def build(path: Path, today: date | None = None) -> sqlite3.Connection:
-    """Create the demo database from scratch at `path`."""
+    """Create the demo ledger from scratch at `path`."""
     today = today or date.today()
     rng = random.Random(7)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.unlink(missing_ok=True)
+    if (path / MARKER).is_file():
+        shutil.rmtree(path)
     conn = connect(path)
     for name, level, drift in INDICES:
         import_prices(conn, _walk(rng, today, level, drift, vol=0.02 if "VIX" in name else 0.007), name, "demo", is_index=True)

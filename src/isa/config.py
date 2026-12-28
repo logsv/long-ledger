@@ -98,10 +98,14 @@ def set_env_values(values: dict[str, str], path: Path | None = None) -> list[str
     return [k for k, v in values.items() if v]
 
 
-def db_path() -> Path:
-    """Database path: ISA_DB_PATH if set, else data/isa.db in the repo."""
-    raw = os.environ.get("ISA_DB_PATH")
+def ledger_path() -> Path:
+    """The ledger folder: ISA_DATA_DIR if set, else data/ledger in the repo."""
+    raw = os.environ.get("ISA_DATA_DIR")
     if raw:
-        p = Path(raw)
+        p = Path(raw).expanduser()
         return p if p.is_absolute() else ROOT / p
-    return ROOT / "data" / "isa.db"
+    old = os.environ.get("ISA_DB_PATH")
+    if old and (ROOT / old).resolve() != ROOT / "data" / "isa.db":  # the old default is harmless: ignore it
+        raise ValueError("ISA_DB_PATH is no longer used, because the data is now kept in files. Remove it from .env. "
+                         "To move an old database over: python3 tools/isa.py migrate-files --from <old .db file>")
+    return ROOT / "data" / "ledger"

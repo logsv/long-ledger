@@ -28,6 +28,7 @@ The brokers do **not** provide company financials, valuation, shareholding, pled
 - Official documents that pass are confirmed automatically. Set `auto_confirm_checked = false` to send them to cross-verification too.
 - Third-party and model numbers are cross-verified with no wait for you. A separate `fact-verifier` subagent reads each fact blind (it is not shown the stored value) from a different website. `verify-facts` confirms only matches within `[verification]` tolerance; mismatches stay pending and unused. `/verify` clears an older backlog the same way.
 - Up to 8 recent news items per company are kept as context, never as numbers.
+- The company's PDFs are downloaded by `isa.py fetch-docs`, which keeps only the pages with statements, audit opinion, related parties, shareholding or lender ratios (`[documents]` in `config/thresholds.toml`). An agent reads those pages, and `import-doc-facts` refuses any number not printed on the page it cites. This needs `pdftotext` (macOS: `brew install poppler`).
 - Each run is logged as ok, partial or failed, so `/research incomplete` can retry what didn't work.
 
 Until a company has confirmed data it is in **monitoring mode**: market conditions, allocation, risk flags and tax timing, with no BUY/SELL label.
@@ -159,7 +160,8 @@ See the [changelog](../CHANGELOG.md) for versions.
 
 ```bash
 cd long-ledger
-python3 tools/isa.py init              # creates data/isa.db (migrates older databases)
+python3 tools/isa.py init              # creates data/ledger
+python3 tools/isa.py migrate-files     # only if you have an older data/isa.db
 python3 -m unittest discover -s tests  # all tests
 python3 tools/security_guards.py       # order tools blocked, secrets ignored
 ```
@@ -169,11 +171,9 @@ python3 tools/security_guards.py       # order tools blocked, secrets ignored
 **Notion (optional, for project memory).** Approve the `notion` server, sign in through `/mcp`, then run `/memory setup`.
 
 **5paisa**, once:
-1. Copy `.env.example` to `.env` and fill in `FIVEPAISA_USER_KEY`, `FIVEPAISA_USER_ID` and `FIVEPAISA_CLIENT_CODE` from the [Xstream dashboard](https://xstream.5paisa.com/dashboard). Register `http://127.0.0.1:8765/5paisa/callback` as the redirect URL if the dashboard allows it.
-2. Store the encryption key in the Keychain. The command prompts for it, so it never appears on screen or in shell history:
-   ```bash
-   security add-generic-password -s india-stock-analyzer -a fivepaisa_encryption_key -w
-   ```
+1. In your own terminal, run `python3 tools/isa.py fivepaisa setup`. It asks for the values shown on the [Xstream dashboard](https://xstream.5paisa.com/dashboard) and stores the encryption key in the Keychain. [Which value is which](COMMANDS.md#first-time-setup).
+2. Register `http://127.0.0.1:8765/5paisa/callback` as the redirect URL if the dashboard allows it.
+3. Run `python3 tools/isa.py fivepaisa login` each day you sync.
 
 **Trade history**, once: download into `data/imports/` and run `/import`. `.xlsx` and `.csv` files are read directly, and re-importing a file never creates duplicates.
 - **Kite:** Console → Reports → Tradebook → Equity. One file per financial year (01-04 to 31-03), back to your oldest holding.
@@ -222,7 +222,7 @@ Start it from Claude Code with **`/dashboard`** (also `/dashboard status`, `/das
 python3 tools/dashboard.py        # opens http://127.0.0.1:8770 (add --no-browser, --port N)
 ```
 
-A live view of the database in your browser:
+A live view of your ledger in your browser:
 
 | Tab | What it shows |
 |---|---|
@@ -252,80 +252,35 @@ It is built from the Python standard library plus [Tabulator](https://tabulator.
 
 **Safety:**
 - listens on 127.0.0.1 only, and rejects other Host headers
-- data views read the database read-only
+- data views read a read-only copy of the ledger
 - buttons need a per-run token and a same-origin request
 - no order actions exist: the allowed actions are fixed in `server.py`, and `tools/security_guards.py` scans `src/isa/web` for order-endpoint names whenever the folder is present
 
-## Project memory (Notion)
+## Memory and Notion
 
-Long-running projects lose context between sessions, so this one keeps its memory in **one Notion page**, written through Notion's official MCP server (`https://mcp.notion.com/mcp`, in `.mcp.json`).
-
-| Command | What it does |
-|---|---|
-| `/memory setup` | Sign in through `/mcp` (on Notion's own page), then create or link **"Long Ledger: Project Memory"**. The page link is saved in git-ignored `data/notion-memory.json` |
-| `/memory recall` | Summarises current status, recent decisions, open items and the last session's next steps, and flags commits the page doesn't mention yet |
-| `/memory save` | Drafts a session entry from git history and this session's decisions, shows it to you, and writes it only after you approve |
-| `/memory note "..."` | Appends one dated line |
-
-**What goes in, and what never does:**
-- **In:** decisions and reasons, architecture, commands, versions, commits, open items, lessons.
-- **Only after you approve that write:** holdings, quantities, values, trades, tax figures, and analysis or signals for specific stocks. Claude shows the exact text first. Keep such pages private.
-- **Never:** account IDs, client codes, PAN, personal details from statements, keys or tokens.
-
-The full table is in `.claude/skills/memory/SKILL.md`. Claude checks every draft against it before writing.
-
-## Slash commands
-
-| Command | What it does |
-|---|---|
-| `/sync` | All three brokers, plus Kite indices and VIX, plus INDmoney classification, into the database |
-| `/dashboard [start\|status\|stop]` | Local dashboard on http://127.0.0.1:8770: holdings, trades, tax lots with filters, grouping, CSV and buttons |
-| `/portfolio` | Market regime, allocation and limits, labels, risk flags, tax waits |
-| `/report` | Writes the HTML report to `data/reports/` |
-| `/sell-review` | Holdings with triggers or flags, with lot-by-lot tax impact |
-| `/analyze SYMBOL` | Full breakdown for one stock: evidence, timing, flags, tax lots |
-| `/thesis SYMBOL` | Write or review checkable thesis conditions (used once company data exists) |
-| `/daily [--no-sync\|kite\|indmoney\|5paisa]` | Morning routine: sign-in check, sync, today's signals, and a summary of what changed since the last run |
-| `/research [new\|incomplete\|stale] [--top N] [--range A-B] [SYMBOLS or "company names"]` | Company financials, shareholding, pledge, auditor opinion, sector and news, company websites first, checked, cross-verified and stored with sources and origin |
-| `/verify [SYMBOLS]` | Cross-verify every pending fact from a different website, blind; only matches are confirmed |
-| `/import` | Load manual downloads from `data/imports/`: tradebooks, prices, company data, PDFs |
-| `/memory [recall\|save\|note\|setup]` | Project memory in a Notion page: decisions, status, open items, lessons (portfolio data only with your approval) |
-
-## Core CLI
-
-Claude calls the core through `tools/isa.py`. You can call it too. Every command prints JSON.
+Project memory is Markdown in `data/memory/`: status, decisions, open items, lessons, a session log, and notes per stock. Use `/memory` in Claude Code, or:
 
 ```bash
-python3 tools/isa.py --help
-python3 tools/isa.py portfolio --no-record      # monitoring view without storing signals
-python3 tools/isa.py market                     # regime, indices, VIX, breadth, sector rotation
-python3 tools/isa.py tax                        # lots, terms, wait dates, exemption left
-python3 tools/isa.py report
-python3 tools/isa.py fivepaisa status           # then: fivepaisa login, fivepaisa sync
-python3 tools/isa.py import-classification --file data/imports/mcp/indmoney-networth-holdings-raw-<date>.json
-python3 tools/isa.py import-trades --source kite --file data/imports/tradebook-FY2025-26.xlsx
-python3 tools/isa.py import-trades --source fivepaisa --file data/imports/Tradelisting_<...>.xlsx
-python3 tools/isa.py import-5paisa-statement --file data/imports/EQUITY_Transaction_<...>.xlsx
-python3 tools/isa.py import-indmoney-tax --file "data/imports/consolidated_tax_report_2026-27.xlsx"
-python3 tools/isa.py research-targets --top 20     # what /research will fetch next
-python3 tools/isa.py research-targets --summary    # counts: new, incomplete (failed/partial), stale, current
-python3 tools/isa.py research-targets --only stale --range 1-20
-python3 tools/isa.py research-log --list          # recent research outcomes per stock
-python3 tools/isa.py research-targets "Demo Motors" DEMOPUMP
-python3 tools/isa.py coverage                      # company data per holding
-python3 tools/isa.py scorecard --compact           # 12 long-investor metrics + your return/yr per stock
-python3 tools/isa.py daily                         # day change, label changes, new flags, limits, tax dates
-python3 tools/isa.py sell-check [SYMBOLS]          # four sell checks + tax if sold now (--history for score history)
-python3 tools/isa.py check-facts --symbol DEMOPUMP
-python3 tools/isa.py confirm-facts --source DEMOPUMP-AR-FY2026
-python3 tools/isa.py watch add HDFCBANK
-python3 tools/isa.py decision HDFCBANK held --note "reviewed after results"
-python3 tools/isa.py corporate-action suspected    # share-count jumps that look like unrecorded splits or bonuses
-python3 tools/isa.py corporate-action add DEMOPUMP --ex-date 2026-08-24 --kind bonus --ratio 2
-python3 tools/isa.py backtest                      # past labels vs what the price did next
-python3 tools/isa.py demo                          # made-up portfolio in data/demo.db
-python3 tools/isa.py audit verify
+python3 tools/isa.py memory show
+python3 tools/isa.py memory add --kind decision "Keep the ledger in files"
+python3 tools/isa.py memory add --kind stock --symbol DEMOPUMP "Check the new plant in May"
+python3 tools/isa.py memory replace --kind decision 1 "Keep the ledger in CSV and JSON files"
 ```
+
+**Notion is optional.** After `/memory setup`, `/notion-sync` keeps a readable copy on your private page: a table with one row per stock, a page of evidence for each, and a project page with the current status, to-dos and decisions. Pages are rewritten in place, so they always show the present; the session log stays on your computer. Only stocks whose analysis changed are sent. Quantities, values, profit or loss, trades and tax are never included. What you write in the **My notes** column is copied back to the stock's local notes.
+
+## Commands
+
+Every slash command and terminal command, with examples and fixes for common errors, is in **[Commands](COMMANDS.md)**. The ones you'll use most:
+
+| Command | What it does |
+|---|---|
+| `/daily` | Morning routine: sync, score, and a summary of what changed |
+| `/sync` | Update holdings, trades and prices from your brokers |
+| `/import` | Load tradebooks and other files from `data/imports/` |
+| `/portfolio` | Labels, limits, flags and tax waits |
+| `/analyze SYMBOL` | Everything behind one stock's label |
+| `/sell-review` | Holdings worth a sell or trim review, with tax |
 
 File formats are described in [docs/DATA_FORMATS.md](DATA_FORMATS.md).
 
@@ -351,7 +306,7 @@ CLAUDE.md                 workspace rules and investor profile (read by Claude)
 .claude/skills/           one folder per command (/daily /sync /research /verify /dashboard /memory /portfolio /report /sell-review /analyze /thesis /import),
                           plus stock-analysis (domain knowledge) and research-rules (shared web-research rules)
 .claude/skills/           stock-analysis knowledge (rubric, governance, valuation, tax, trust boundary, dashboard)
-.claude/agents/           company-researcher, fact-verifier, filing-reader, governance-checker, news-summarizer (read-only)
+.claude/agents/           company-researcher, document-reader, fact-verifier, filing-reader, governance-checker, news-summarizer (read-only)
 config/                   thresholds, weights, valuation assumptions, tax rules (TOML)
 src/isa/
   brokers/                5paisa read-only client, macOS Keychain access
@@ -364,7 +319,7 @@ src/isa/
                           static UI (index.html, app.js, app.css, vendor/tabulator)
 tools/                    isa.py (CLI), security_guards.py, kite_order_guard.py (read-only check for Kite's `orders` tool); dashboard.py
 tests/                    unit and end-to-end tests (synthetic data only)
-data/                     git-ignored: isa.db, imports/, reports/
+data/                     git-ignored: ledger/ (CSV and JSON), memory/ (Markdown), imports/, reports/, backups/
 ```
 
 How the pieces fit is described in [docs/ARCHITECTURE.md](ARCHITECTURE.md).

@@ -82,3 +82,24 @@ rel_tolerance = 0.01          # 1% of the value for amounts, EPS, days, shares
 abs_tolerance = 0.01          # ... but never tighter than this
 pct_points_tolerance = 0.1    # percentages: within 0.1 percentage points
                               # flags (auditor_qualified/resigned) must match exactly
+
+[documents]
+# /research: which PDF pages the document-reader agent sees (isa.py fetch-docs). Pages cost
+# tokens, so keep these low; raise one if a kind of figure is often missed.
+max_mb = 80                   # largest PDF to download
+timeout_secs = 60
+max_pages = 24                # most pages kept per document
+short_doc_pages = 40          # filings up to this length also keep their fullest tables ...
+short_doc_keep = 14           # ... until this many pages are kept
+
+[documents.pages_per_kind]
+profit_loss = 3
+balance_sheet = 3
+cash_flow = 3
+eps_shares = 2
+audit_opinion = 2
+related_party = 3
+shareholding = 4
+highlights = 2
+lender_ratios = 2
+dividend = 2

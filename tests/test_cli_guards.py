@@ -26,10 +26,10 @@ class CliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        os.environ["ISA_DB_PATH"] = str(self.dir / "t.db")
+        os.environ["ISA_DATA_DIR"] = str(self.dir / "ledger")
 
     def tearDown(self):
-        os.environ.pop("ISA_DB_PATH", None)
+        os.environ.pop("ISA_DATA_DIR", None)
         self.tmp.cleanup()
 
     def write(self, name, obj) -> str:

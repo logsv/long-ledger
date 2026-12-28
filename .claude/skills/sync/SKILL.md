@@ -1,6 +1,6 @@
 ---
 name: sync
-description: Pull holdings, trades, prices, indices and classifications from the Kite and INDmoney MCP read tools and the 5paisa read-only API into the database.
+description: Pull holdings, trades, prices, indices and classifications from the Kite and INDmoney MCP read tools and the 5paisa read-only API into the ledger.
 argument-hint: "[kite|indmoney|5paisa]"
 disable-model-invocation: true
 allowed-tools: Bash(python3 tools/isa.py:*), Write(data/imports/mcp/**)
@@ -8,7 +8,7 @@ allowed-tools: Bash(python3 tools/isa.py:*), Write(data/imports/mcp/**)
 
 # /sync: pull broker records through MCP (read tools only)
 
-Bring holdings, today's trades, daily prices, index and India VIX history, and INDmoney's asset-class and market-cap tags into the database. Only Kite, INDmoney and 5paisa are used as data sources. **Never place, modify or cancel anything, and never call a GTT or alert tool.** Kite's `orders` tool is used for one thing only: reading today's trades with `mode: "all_trades"`. Never call it with any other mode.
+Bring holdings, today's trades, daily prices, index and India VIX history, and INDmoney's asset-class and market-cap tags into the ledger. Only Kite, INDmoney and 5paisa are used as data sources. **Never place, modify or cancel anything, and never call a GTT or alert tool.** Kite's `orders` tool is used for one thing only: reading today's trades with `mode: "all_trades"`. Never call it with any other mode.
 
 `$ARGUMENTS` may name one broker (`kite` or `indmoney`). The default is both.
 
@@ -34,7 +34,7 @@ Never ask for credentials in chat.
    - Fetch `day` candles from the last stored date, or 2 years back on the first run.
    - Save the result to `data/imports/mcp/kite-index-<NAME>-<date>.json` and run `python3 tools/isa.py import-prices --index --symbol "<NAME exactly as in config>" --source kite --file <that file>`.
    - If an index can't be found, skip it and say so.
-5. **Names and ISINs for matching.** For held symbols with no name in the database:
+5. **Names and ISINs for matching.** For held symbols with no name in the ledger:
    - Look each one up with `mcp__kite__market`, `mode: "search"` (`filter_on: "tradingsymbol"`).
    - Write a CSV `symbol,isin,name` with the values **exactly as returned** to `data/imports/mcp/kite-names-<date>.csv`.
    - Run `python3 tools/isa.py import-securities --file <that file>`.
